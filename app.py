@@ -16,6 +16,7 @@ BYBIT_REST = "https://bybit.com"
 BYBIT_WS = "wss://https://bybit.com"
 BINANCE_REST = "https://binance.com"
 BINANCE_WS = "wss://https://binance.com"
+PAPRIKA_URL = "https://coinpaprika.com"
 
 market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
@@ -83,7 +84,7 @@ async def get_binance_top_symbols() -> List[str]:
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as c:
-            r = await c.get("https://coinpaprika.com")
+            r = await c.get(PAPRIKA_URL)
             pdata = r.json()
             res = []
             if isinstance(pdata, list):
