@@ -212,3 +212,161 @@ def analyze_symbol(key: str):
         for x in bids_top
     ]
     st["asks_top"] = [
+        {"price": x["price"], "usd": round(x["usd"]), "dist": round((x["price"] - price) / price * 100, 2), "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0}
+        for x in asks_top
+    ]
+
+async def bybit_worker(chunks: List[str], wid: int):
+    topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.50.{s}", f"kline.1.{s}")]
+    while True:
+        try:
+            async with websockets.connect(BYBIT_WS, ping_interval=20, ping_timeout=None, max_size=None) as ws:
+                for i in range(0, len(topics), 20):
+                    await ws.send(json.dumps({"op": "subscribe", "args": topics[i:i + 20]}))
+                    await asyncio.sleep(0.05)
+                print(f"[Bybit {wid}] Online ({len(chunks)} coins)")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    topic = msg.get("topic", "")
+                    if not topic:
+                        continue
+                    if topic.startswith("tickers."):
+                        sym = topic.split(".")[1]
+                        key = f"{sym}:BY"
+                        d = msg.get("data", {})
+                        st = market_state.setdefault(key, {"symbol": key, "exchange": "BYBIT", "raw_symbol": sym, "price": 0, "pct24h": 0, "turnover24h": 0, "funding": 0})
+                        if "lastPrice" in d:
+                            st["price"] = float(d["lastPrice"])
+                        if "price24hPcnt" in d:
+                            st["pct24h"] = round(float(d["price24hPcnt"]) * 100, 2)
+                        if "turnover24h" in d:
+                            st["turnover24h"] = float(d["turnover24h"])
+                        if "fundingRate" in d:
+                            st["funding"] = round(float(d["fundingRate"]) * 100, 4)
+                    elif topic.startswith("orderbook.50."):
+                        sym = topic.split(".")[2]
+                        d = msg.get("data", {})
+                        update_local_book(f"{sym}:BY", msg.get("type", "delta"), d.get("b", []), d.get("a", []))
+                    elif topic.startswith("kline.1."):
+                        sym = topic.split(".")[2]
+                        for c in msg.get("data", []):
+                            update_1m_candle(f"{sym}:BY", int(c["start"]), float(c["high"]), float(c["low"]), float(c["close"]), float(c["turnover"]))
+        except Exception as e:
+            print(f"[Bybit {wid}] Reconnecting: {e}")
+            await asyncio.sleep(3)
+
+async def binance_worker(chunks: List[str], wid: int):
+    streams = []
+    for s in chunks:
+        sl = s.lower()
+        streams.append(f"{sl}@depth20@500ms")
+        streams.append(f"{sl}@kline_1m")
+        streams.append(f"{sl}@markPrice@1s")
+    url = f"{BINANCE_WS}?streams={'/'.join(streams)}"
+    while True:
+        try:
+            async with websockets.connect(url, ping_interval=20, ping_timeout=None, max_size=None) as ws:
+                print(f"[Binance {wid}] Online ({len(chunks)} coins)")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    stream = msg.get("stream", "")
+                    d = msg.get("data", {})
+                    if not stream:
+                        continue
+                    sym = stream.split("@")[0].upper()
+                    key = f"{sym}:BN"
+                    st = market_state.setdefault(key, {"symbol": key, "exchange": "BINANCE", "raw_symbol": sym, "price": 0, "pct24h": 0, "turnover24h": 0, "funding": 0})
+                    if "@depth20" in stream:
+                        update_local_book(key, "snapshot", d.get("b", []), d.get("a", []))
+                    elif "@kline_1m" in stream:
+                        k = d.get("k", {})
+                        if k:
+                            c_price = float(k["c"])
+                            st["price"] = c_price
+                            update_1m_candle(key, int(k["t"]), float(k["h"]), float(k["l"]), c_price, float(k["q"]))
+                    elif "@markPrice" in stream:
+                        if "r" in d:
+                            st["funding"] = round(float(d["r"]) * 100, 4)
+        except Exception as e:
+            print(f"[Binance {wid}] Reconnecting: {e}")
+            await asyncio.sleep(3)
+
+async def binance_24h_refresher():
+    while True:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as c:
+                r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
+                data = r.json()
+                if isinstance(data, list):
+                    for x in data:
+                        key = f"{x['symbol']}:BN"
+                        if key in market_state:
+                            market_state[key]["pct24h"] = round(float(x.get("priceChangePercent", 0)), 2)
+                            market_state[key]["turnover24h"] = float(x.get("quoteVolume", 0))
+                else:
+                    r2 = await c.get(PAPRIKA_URL)
+                    for item in r2.json():
+                        base = item.get("symbol", "").upper()
+                        sym = f"1000{base}USDT" if base in ("PEPE", "BONK", "FLOKI") else f"{base}USDT"
+                        key = f"{sym}:BN"
+                        q = item.get("quotes", {}).get("USD", {})
+                        if key in market_state:
+                            market_state[key]["pct24h"] = round(float(q.get("percent_change_24h", 0)), 2)
+                            market_state[key]["turnover24h"] = float(q.get("volume_24h", 0))
+        except Exception:
+            pass
+        await asyncio.sleep(30)
+
+async def analyzer_loop():
+    while True:
+        for key in list(market_state.keys()):
+            analyze_symbol(key)
+        await asyncio.sleep(1.2)
+
+@app.on_event("startup")
+async def startup_event():
+    bybit_syms = await get_bybit_top_symbols()
+    binance_syms = await get_binance_top_symbols()
+    print(f"Loaded: Bybit={len(bybit_syms)}, Binance={len(binance_syms)}")
+    for idx in range(0, len(bybit_syms), 50):
+        asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 50], idx // 50 + 1))
+    for idx in range(0, len(binance_syms), 40):
+        asyncio.create_task(binance_worker(binance_syms[idx:idx + 40], idx // 40 + 1))
+    asyncio.create_task(binance_24h_refresher())
+    asyncio.create_task(analyzer_loop())
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    with open("index.html", "r", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/api/screener")
+async def get_screener():
+    items = [v for v in market_state.values() if v.get("price", 0) > 0 and "wall_usd" in v]
+    return JSONResponse({"count": len(items), "items": items})
+
+@app.get("/api/klines")
+async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
+    is_bn = symbol.endswith(":BN")
+    raw_sym = symbol.replace(":BN", "").replace(":BY", "")
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        if is_bn:
+            bn_int = {"1": "1m", "5": "5m", "15": "15m", "60": "1h"}.get(interval, "5m")
+            resp = await client.get(f"{BINANCE_REST}/fapi/v1/klines", params={"symbol": raw_sym, "interval": bn_int, "limit": limit})
+            raw = resp.json()
+            candles = [
+                {"time": int(r[0]) // 1000, "open": float(r[1]), "high": float(r[2]), "low": float(r[3]), "close": float(r[4]), "volume": float(r[5])}
+                for r in raw
+            ]
+        else:
+            resp = await client.get(f"{BYBIT_REST}/v5/market/kline", params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": limit})
+            raw = resp.json().get("result", {}).get("list", [])
+            candles = [
+                {"time": int(r[0]) // 1000, "open": float(r[1]), "high": float(r[2]), "low": float(r[3]), "close": float(r[4]), "volume": float(r[5])}
+                for r in reversed(raw)
+            ]
+        return JSONResponse({"symbol": symbol, "candles": candles})
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8005)
