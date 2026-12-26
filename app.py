@@ -18,6 +18,7 @@ BINANCE_REST = "https://binance.com"
 BINANCE_WS = "wss://https://binance.com"
 PAPRIKA_URL = "https://coinpaprika.com"
 
+
 market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
 wall_timers: Dict[str, Dict[str, Dict[str, float]]] = {}
