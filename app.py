@@ -129,30 +129,83 @@ def analyze_symbol(key: str):
         return
     price = st["price"]
     now = time.time()
-    bids_all = sorted([{"price": p, "usd": p * q} for p, q in book["b"].items() if price * 0.90 <= p < price], key=lambda x: x["usd"], reverse=True)
-    asks_all = sorted([{"price": p, "usd": p * q} for p, q in book["a"].items() if price < p <= price * 1.10], key=lambda x: x["usd"], reverse=True)
+
+    bids_all = sorted(
+        [{"price": p, "usd": p * q} for p, q in book["b"].items() if price * 0.90 <= p < price],
+        key=lambda x: x["usd"],
+        reverse=True,
+    )
+    asks_all = sorted(
+        [{"price": p, "usd": p * q} for p, q in book["a"].items() if price < p <= price * 1.10],
+        key=lambda x: x["usd"],
+        reverse=True,
+    )
     bids_top, asks_top = bids_all[:25], asks_all[:25]
+
+    # Словарь таймеров для ВСЕХ плотностей этой монеты: { "BID_60.1": {"since": ts, "last_seen": ts} }
+    sym_timers = wall_timers.setdefault(key, {})
+    active_keys = set()
+
+    for side_name, levels in (("BID", bids_top), ("ASK", asks_top)):
+        for lvl in levels:
+            if lvl["usd"] >= 50_000:
+                wk = f"{side_name}_{lvl['price']}"
+                active_keys.add(wk)
+                if wk not in sym_timers:
+                    sym_timers[wk] = {"since": now, "last_seen": now}
+                else:
+                    sym_timers[wk]["last_seen"] = now
+
+    # Удаляем плотность из памяти только если её нет в стакане больше 5 секунд (защита от миганий)
+    for wk in list(sym_timers.keys()):
+        if wk not in active_keys and (now - sym_timers[wk]["last_seen"] > 5.0):
+            del sym_timers[wk]
+
     bb = bids_top[0] if bids_top else {"price": 0, "usd": 0}
     ba = asks_top[0] if asks_top else {"price": 0, "usd": 0}
     if bb["usd"] >= ba["usd"]:
         side, wp, wu = "BID", bb["price"], bb["usd"]
     else:
         side, wp, wu = "ASK", ba["price"], ba["usd"]
+
     dist = abs(price - wp) / price * 100 if wp > 0 else 999.0
-    wk = f"{side}_{wp}"
-    prev = wall_timers.get(key)
-    if prev and prev["key"] == wk and wu >= 50000:
-        life = int(now - prev["since"])
-    else:
-        wall_timers[key] = {"key": wk, "since": now}
-        life = 0
+    main_wk = f"{side}_{wp}"
+    life = int(now - sym_timers[main_wk]["since"]) if main_wk in sym_timers else 0
+
     tb = sum(x["usd"] for x in bids_all)
     ta = sum(x["usd"] for x in asks_all)
     st.update(calc_metrics(key, price))
-    avg_1m = (st.get("turnover24h", 0) / 1440.0) or 1.0; st["eat_min"] = round(wu / avg_1m, 1); st["wall_side"], st["wall_price"], st["wall_usd"], st["wall_dist"], st["wall_life"] = side, wp, round(wu), round(dist, 2), life
+    avg_1m = (st.get("turnover24h", 0) / 1440.0) or 1.0
+
+    st["eat_min"] = round(wu / avg_1m, 1)
+    st["wall_side"], st["wall_price"], st["wall_usd"], st["wall_dist"], st["wall_life"] = (
+        side,
+        wp,
+        round(wu),
+        round(dist, 2),
+        life,
+    )
     st["bid_pressure"] = round(tb / (tb + ta) * 100, 1) if (tb + ta) > 0 else 50.0
-    st["bids_top"] = [{"price": x["price"], "usd": round(x["usd"]), "dist": round((price - x["price"]) / price * 100, 2)} for x in bids_top]
-    st["asks_top"] = [{"price": x["price"], "usd": round(x["usd"]), "dist": round((x["price"] - price) / price * 100, 2)} for x in asks_top]
+
+    # Передаём life и в стакан справа (Карта плотностей)
+    st["bids_top"] = [
+        {
+            "price": x["price"],
+            "usd": round(x["usd"]),
+            "dist": round((price - x["price"]) / price * 100, 2),
+            "life": int(now - sym_timers[f"BID_{x['price']}"]["since"]) if f"BID_{x['price']}" in sym_timers else 0,
+        }
+        for x in bids_top
+    ]
+    st["asks_top"] = [
+        {
+            "price": x["price"],
+            "usd": round(x["usd"]),
+            "dist": round((x["price"] - price) / price * 100, 2),
+            "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0,
+        }
+        for x in asks_top
+    ]
 
 async def bybit_worker(chunks: List[str], wid: int):
     topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.50.{s}", f"kline.1.{s}")]
