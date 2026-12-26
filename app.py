@@ -13,10 +13,11 @@ app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 BYBIT_REST = "https://api." + "bybit.com"
-BYBIT_WS = "wss://stream." + "https://bybit.com"
+BYBIT_WS = "wss://stream." + "bybit.com" + "/v5/public/linear"
 BINANCE_REST = "https://fapi." + "binance.com"
-BINANCE_WS = "wss://fstream." + "https://binance.com"
-PAPRIKA_URL = "https://api." + "https://coinpaprika.com"
+BINANCE_WS = "wss://fstream." + "binance.com" + "/stream"
+PAPRIKA_URL = "https://api." + "coinpaprika.com" + "/v1/tickers"
+
 
 
 
