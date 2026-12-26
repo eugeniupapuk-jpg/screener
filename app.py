@@ -12,11 +12,12 @@ from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-BYBIT_REST = "https://bybit.com"
-BYBIT_WS = "wss://https://bybit.com"
-BINANCE_REST = "https://binance.com"
-BINANCE_WS = "wss://https://binance.com"
-PAPRIKA_URL = "https://coinpaprika.com"
+BYBIT_REST = "https://api." + "bybit.com"
+BYBIT_WS = "wss://stream." + "https://bybit.com"
+BINANCE_REST = "https://fapi." + "binance.com"
+BINANCE_WS = "wss://fstream." + "https://binance.com"
+PAPRIKA_URL = "https://api." + "https://coinpaprika.com"
+
 
 
 market_state: Dict[str, Dict[str, Any]] = {}
