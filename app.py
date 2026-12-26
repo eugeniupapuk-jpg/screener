@@ -45,15 +45,26 @@ async def get_bybit_top_symbols() -> List[str]:
         return [x["symbol"] for x in coins[:75]]
 
 async def get_binance_top_symbols() -> List[str]:
-    async with httpx.AsyncClient(timeout=10.0) as c:
-        r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
-        lst = r.json()
-        coins = [
-            x for x in lst
-            if x["symbol"].endswith("USDT")
-            and "_" not in x["symbol"] and not any(x["symbol"].startswith(b) for b in BAD_PREFIXES)
-            and float(x.get("quoteVolume", 0)) >= 10_000_000
-        ]
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as c:
+            r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
+            data = r.json()
+            if not isinstance(data, list):
+                print("Binance blocked:", data)
+                return []
+            coins = [
+                x for x in data
+                if isinstance(x, dict) and x.get("symbol", "").endswith("USDT")
+                and "_" not in x.get("symbol", "")
+                and not any(x["symbol"].startswith(b) for b in BAD_PREFIXES)
+                and float(x.get("quoteVolume", 0)) >= 5_000_000
+            ]
+            coins.sort(key=lambda x: float(x.get("quoteVolume", 0)), reverse=True)
+            return [x["symbol"] for x in coins[:75]]
+    except Exception as e:
+        print("Binance error:", e)
+        return []
+
         for x in coins:
             key = f"{x['symbol']}:BN"
             market_state[key] = {
