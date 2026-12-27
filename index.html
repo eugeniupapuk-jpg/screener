@@ -165,7 +165,7 @@
       }
     });
 
-        try{drawings=JSON.parse(localStorage.getItem('tv_drawings')||'{}');}catch(e){drawings={};}
+           try{drawings=JSON.parse(localStorage.getItem('tv_drawings')||'{}');}catch(e){drawings={};}
     function saveDraws(){try{localStorage.setItem('tv_drawings',JSON.stringify(drawings));}catch(e){}}
     function getDrawList(){if(!drawings[cur])drawings[cur]=new Array();return drawings[cur];}
     window.undoDraw=()=>{const l=getDrawList();if(l.length){l.pop();saveDraws();syncUserLines();renderCanvas();}};
@@ -175,21 +175,12 @@
     function syncUserLines(){
       userPriceLines.forEach(l=>cs.removePriceLine(l));
       userPriceLines=new Array();
-           if(tool==='hline'){
-        getDrawList().push({type:'hline',price:pt.price});
-        saveDraws();
-        syncUserLines();
-        setTool('cursor');
-      }else if(tool==='trend'){
-        if(!draft){draft={type:'trend',p1:pt,p2:pt};}
-        else{
-          getDrawList().push({type:'trend',p1:draft.p1,p2:pt});
-          saveDraws();
-          draft=null;
-          setTool('cursor');
-        }
-      }
-
+      getDrawList().filter(d=>d.type==='hline').forEach(d=>{
+        userPriceLines.push(cs.createPriceLine({
+          price:d.price,color:'#2962ff',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:'Уровень'
+        }));
+      });
+    }
 
     function findIdxByTime(t){
       if(!candlesData.length)return 0;
@@ -231,17 +222,19 @@
       if(tool==='cursor')return;
       const pt=getPtFromEvent(e);
       if(!pt)return;
-           list.forEach(tr=>{
-        const a=ptToXY(tr.p1),b=ptToXY(tr.p2);
-        if(!a||!b)return;
-        ctx.save();
-        ctx.strokeStyle='#2962ff';
-        ctx.lineWidth=2;
-        ctx.beginPath();
-        ctx.moveTo(a.x,a.y);
-        ctx.lineTo(b.x,b.y);
-        ctx.stroke();
-
+      if(tool==='hline'){
+        getDrawList().push({type:'hline',price:pt.price});
+        saveDraws();
+        syncUserLines();
+        setTool('cursor');
+      }else if(tool==='trend'){
+        if(!draft){draft={type:'trend',p1:pt,p2:pt};}
+        else{
+          getDrawList().push({type:'trend',p1:draft.p1,p2:pt});
+          saveDraws();
+          draft=null;
+          setTool('cursor');
+        }
       }else if(tool==='ruler'){
         if(!draft){rulerBox=null;draft={type:'ruler',p1:pt,p2:pt};}
         else{
@@ -297,7 +290,14 @@
         ctx.lineWidth=2;
         ctx.beginPath();
         ctx.moveTo(a.x,a.y);
-        ctx.lineTo(b.x,b.y);
+        const dx=b.x-a.x,dy=b.y-a.y;
+        if(Math.abs(dx)>1){
+          const endX=dx>0?cv.width:0;
+          const endY=a.y+dy*((endX-a.x)/dx);
+          ctx.lineTo(endX,endY);
+        }else{
+          ctx.lineTo(b.x,b.y);
+        }
         ctx.stroke();
         Array.of(a,b).forEach(p=>{
           ctx.fillStyle='#14141D';
