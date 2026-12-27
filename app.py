@@ -275,13 +275,14 @@ async def get_screener():
     return JSONResponse({"count": len(items), "items": items})
 
 @app.get("/api/klines")
-async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
+async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(1000)):
     raw_sym = symbol.replace(":BY", "")
     async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
         resp = await client.get(
             f"{BYBIT_REST}/v5/market/kline",
-            params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": limit},
+            params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": 1000},
         )
+
         raw = resp.json().get("result", {}).get("list", [])
         candles = [
             {
