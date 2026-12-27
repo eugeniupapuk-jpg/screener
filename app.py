@@ -313,6 +313,19 @@ async def startup_event():
         asyncio.create_task(binance_worker(binance_syms[idx:idx + 45], idx // 45 + 1))
     asyncio.create_task(analyzer_loop())
 
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    with open("index.html", "r", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/api/screener")
+async def get_screener():
+    items = [
+        v for v in market_state.values()
+        if v.get("price", 0) > 0 and "wall_usd" in v and v.get("turnover24h", 0) >= 500_000
+    ]
+    return JSONResponse({"count": len(items), "items": items})
+
 @app.get("/api/klines")
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
     is_bn = symbol.endswith(":BN")
