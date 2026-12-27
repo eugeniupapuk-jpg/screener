@@ -279,20 +279,25 @@ async def start_binance_workers():
 
     if not top_bn:
         top_bn = [s for s in CORE_BN_SYMBOLS if is_valid_coin(s)][:100]
+        for sym in top_bn:
+            key = f"{sym}:BN"
+            market_state.setdefault(key, {
+                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                "price": 0.0, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0,
+            })
 
-    print(f"[Binance] Starting { (len(top_bn) + 49) // 50 } clean workers for {len(top_bn)} coins")
+    print(f"[Binance] Starting {(len(top_bn) + 49) // 50} clean workers for {len(top_bn)} coins")
     for idx in range(0, len(top_bn), 50):
         asyncio.create_task(binance_depth_worker(top_bn[idx:idx + 50], idx // 50 + 1))
         await asyncio.sleep(1.0)
 
 
 async def binance_depth_worker(chunks: List[str], wid: int):
-    url = "wss://data-stream." + "binance.vision" + "/ws"
+    url = "wss://data-stream.binance.vision/stream"
     streams = []
     for s in chunks:
         sl = s.lower()
         streams.append(f"{sl}@depth20@500ms")
-        streams.append(f"{sl}@depth@500ms")
         streams.append(f"{sl}@kline_1m")
     while True:
         try:
@@ -308,19 +313,23 @@ async def binance_depth_worker(chunks: List[str], wid: int):
                     await asyncio.sleep(0.55)
                 print(f"[Binance Depth {wid}] Online ({len(chunks)} coins)")
                 async for raw in ws:
-                    msg = json.loads(raw)
+                    packet = json.loads(raw)
+                    if not isinstance(packet, dict):
+                        continue
+                    stream_name = packet.get("stream", "")
+                    msg = packet.get("data", packet)
                     if not isinstance(msg, dict):
                         continue
-                    ev = msg.get("e")
-                    sym = msg.get("s", "").upper()
-                    if not sym:
-                        continue
-                    key = f"{sym}:BN"
-                    if ev == "depthUpdate":
-                        update_local_book(key, "delta", msg.get("b", []), msg.get("a", []))
-                    elif ev == "kline":
+
+                    if "@depth20" in stream_name:
+                        sym = stream_name.split("@")[0].upper()
+                        key = f"{sym}:BN"
+                        update_local_book(key, "snapshot", msg.get("bids", []), msg.get("asks", []))
+                    elif msg.get("e") == "kline":
+                        sym = msg.get("s", "").upper()
                         k = msg.get("k", {})
-                        if k:
+                        if sym and k:
+                            key = f"{sym}:BN"
                             c_price = float(k["c"])
                             st = market_state.setdefault(key, {
                                 "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
