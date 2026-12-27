@@ -33,7 +33,8 @@ BAD_PREFIXES = (
     "ADBE", "AMAT", "NVDA", "TSLA", "META", "MSFT", "GOOGL", "NFLX", "COIN", "MSTR",
     "PLTR", "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
     "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD", "NKE",
-    "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD", "EUR"
+    "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD",
+    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI"
 )
 
 def is_valid_coin(sym: str) -> bool:
@@ -59,6 +60,7 @@ async def get_bybit_top_symbols() -> List[str]:
     except Exception as e:
         print("Bybit list error:", e)
         return []
+
 def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: List[List[str]]):
     if key not in orderbooks or book_type == "snapshot":
         orderbooks[key] = {"b": {}, "a": {}}
@@ -75,11 +77,11 @@ def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: Lis
             book["a"].pop(p, None)
         else:
             book["a"][p] = q
-    if len(book["b"]) > 150:
-        for p in sorted(book["b"].keys())[:-110]:
+    if len(book["b"]) > 120:
+        for p in sorted(book["b"].keys())[:-90]:
             book["b"].pop(p, None)
-    if len(book["a"]) > 150:
-        for p in sorted(book["a"].keys())[110:]:
+    if len(book["a"]) > 120:
+        for p in sorted(book["a"].keys())[90:]:
             book["a"].pop(p, None)
 
 def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
@@ -159,6 +161,7 @@ def analyze_symbol(key: str):
         {"price": x["price"], "usd": round(x["usd"]), "dist": round((x["price"] - price) / price * 100, 2), "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0}
         for x in asks_top[:12]
     ]
+
 async def bybit_worker(chunks: List[str], wid: int):
     topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.50.{s}", f"kline.1.{s}")]
     while True:
@@ -195,6 +198,40 @@ async def bybit_worker(chunks: List[str], wid: int):
                         for c in msg.get("data", []):
                             update_1m_candle(f"{sym}:BY", int(c["start"]), float(c["high"]), float(c["low"]), float(c["close"]), float(c["turnover"]))
         except Exception as e:
+            print(f"[Bybit {wid}] Reconnecting: {e}")
+            await asyncio.sleep(3)
+
+async def binance_ticker_stream():
+    url = "wss://data-stream." + "binance.vision" + "/stream?streams=!ticker@arr"
+    while True:
+        try:
+            async with websockets.connect(
+                url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
+            ) as ws:
+                print("[Binance Tickers] Online")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    d = msg.get("data", [])
+                    if isinstance(d, list):
+                        for item in d:
+                            sym = item.get("s", "")
+                            if not is_valid_coin(sym):
+                                continue
+                            vol = float(item.get("q", 0))
+                            if vol < 1_000_000:
+                                continue
+                            bn_discovered_syms[sym] = vol
+                            key = f"{sym}:BN"
+                            st = market_state.setdefault(key, {
+                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                                "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
+                            })
+                            st["price"] = float(item.get("c", 0))
+                            if "P" in item:
+                                st["pct24h"] = round(float(item["P"]), 2)
+                            st["turnover24h"] = vol
+        except Exception as e:
+
             print(f"[Bybit {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
 
