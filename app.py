@@ -244,26 +244,47 @@ CORE_BN_SYMBOLS = [
     "PYTHUSDT","WIFUSDT","BONKUSDT","FLOKIUSDT","ORDIUSDT","GALAUSDT","SANDUSDT","MANAUSDT",
     "AXSUSDT","EGLDUSDT","THETAUSDT","RUNEUSDT","FLOWUSDT","CHZUSDT","CRVUSDT","LDOUSDT",
     "SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT","SHIBUSDT","LUNCUSDT",
-    "XECUSDT","1000SATSUSDT","WUSDT","STRKUSDT","ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT",
-    "TONUSDT","NEIROUSDT","PNUTUSDT","ACTUSDT","PENGUUSDT","TRUMPUSDT","BERAUSDT","KAITOUSDT",
-    "POLUSDT","KASUSDT","FTMUSDT","MANTAUSDT","ALTUSDT","PIXELUSDT","PORTALUSDT","AEVOUSDT",
-    "BOMEUSDT","ETHFIUSDT","REZUSDT","BBUSDT","IOUSDT","LISTAUSDT","BANANAUSDT","SCRUSDT",
-    "HMSTRUSDT","CATIUSDT","EIGENUSDT","LUMIAUSDT","KAIAUSDT","COWUSDT","CETUSUSDT","USUALUSDT",
-    "MOVEUSDT","MEUSDT","VELODROMEUSDT","VANAUSDT","BIOUSDT","AIXBTUSDT","CGPTUSDT","COOKIEUSDT"
+    "WUSDT","STRKUSDT","ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT","TONUSDT","NEIROUSDT",
+    "PNUTUSDT","ACTUSDT","PENGUUSDT","TRUMPUSDT","BERAUSDT","KAITOUSDT","POLUSDT","KASUSDT",
+    "BOMEUSDT","ETHFIUSDT","REZUSDT","BBUSDT","IOUSDT","LISTAUSDT","SCRUSDT","HMSTRUSDT",
+    "CATIUSDT","KAIAUSDT","COWUSDT","CETUSUSDT","USUALUSDT","MOVEUSDT","MEUSDT","VANAUSDT"
 ]
 
 async def start_binance_workers():
     asyncio.create_task(binance_ticker_stream())
-    await asyncio.sleep(2.0)
-    merged = list(bn_discovered_syms.keys())
-    for s in CORE_BN_SYMBOLS:
-        if is_valid_coin(s) and s not in merged:
-            merged.append(s)
-    top_bn = merged[:150]
-    print(f"[Binance] Starting 3 clean workers for {len(top_bn)} coins")
+    top_bn = []
+    try:
+        async with httpx.AsyncClient(timeout=10.0, headers=HEADERS) as c:
+            r = await c.get(f"{BINANCE_REST}/api/v3/ticker/24hr")
+            data = r.json()
+            if isinstance(data, list) and len(data) > 0:
+                coins = [
+                    x for x in data
+                    if isinstance(x, dict) and is_valid_coin(x.get("symbol", ""))
+                    and float(x.get("quoteVolume", 0)) >= 1_500_000
+                ]
+                coins.sort(key=lambda x: float(x.get("quoteVolume", 0)), reverse=True)
+                for x in coins[:150]:
+                    sym = x["symbol"]
+                    top_bn.append(sym)
+                    key = f"{sym}:BN"
+                    market_state[key] = {
+                        "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                        "price": float(x.get("lastPrice", 0)),
+                        "pct24h": round(float(x.get("priceChangePercent", 0)), 2),
+                        "turnover24h": float(x.get("quoteVolume", 0)), "funding": 0.0,
+                    }
+    except Exception as e:
+        print("Binance vision ticker fetch fallback:", e)
+
+    if not top_bn:
+        top_bn = [s for s in CORE_BN_SYMBOLS if is_valid_coin(s)][:100]
+
+    print(f"[Binance] Starting { (len(top_bn) + 49) // 50 } clean workers for {len(top_bn)} coins")
     for idx in range(0, len(top_bn), 50):
         asyncio.create_task(binance_depth_worker(top_bn[idx:idx + 50], idx // 50 + 1))
         await asyncio.sleep(1.0)
+
 
 async def binance_depth_worker(chunks: List[str], wid: int):
     url = "wss://data-stream." + "binance.vision" + "/ws"
