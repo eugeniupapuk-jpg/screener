@@ -74,11 +74,11 @@ def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: Lis
             book["a"].pop(p, None)
         else:
             book["a"][p] = q
-    if len(book["b"]) > 120:
-        for p in sorted(book["b"].keys())[:-90]:
+       if len(book["b"]) > 220:
+        for p in sorted(book["b"].keys())[:-200]:
             book["b"].pop(p, None)
-    if len(book["a"]) > 120:
-        for p in sorted(book["a"].keys())[90:]:
+    if len(book["a"]) > 220:
+        for p in sorted(book["a"].keys())[200:]:
             book["a"].pop(p, None)
 
 def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
@@ -186,7 +186,7 @@ def analyze_symbol(key: str):
         for x in asks_top[:12]
     ]
 async def bybit_worker(chunks: List[str], wid: int):
-    topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.50.{s}", f"kline.1.{s}")]
+    topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.200.{s}", f"kline.1.{s}")]
     while True:
         try:
             async with websockets.connect(BYBIT_WS, ping_interval=20, ping_timeout=None, max_size=None) as ws:
@@ -223,7 +223,7 @@ async def bybit_worker(chunks: List[str], wid: int):
                             st["turnover24h"] = float(d["turnover24h"])
                         if "fundingRate" in d:
                             st["funding"] = round(float(d["fundingRate"]) * 100, 4)
-                    elif topic.startswith("orderbook.50."):
+                    elif topic.startswith("orderbook.200."):
                         sym = topic.split(".")[2]
                         d = msg.get("data", {})
                         update_local_book(f"{sym}:BY", msg.get("type", "delta"), d.get("b", []), d.get("a", []))
@@ -242,6 +242,7 @@ async def bybit_worker(chunks: List[str], wid: int):
             print(f"[Bybit {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
 
+
 async def analyzer_loop():
     while True:
         keys = list(market_state.keys())
@@ -255,9 +256,10 @@ async def analyzer_loop():
 async def startup_event():
     bybit_syms = await get_bybit_top_symbols()
     print(f"Loaded: Bybit={len(bybit_syms)}")
-    for idx in range(0, len(bybit_syms), 45):
-        asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 45], idx // 45 + 1))
+    for idx in range(0, len(bybit_syms), 30):
+        asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 30], idx // 30 + 1))
     asyncio.create_task(analyzer_loop())
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
