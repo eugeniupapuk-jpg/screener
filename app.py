@@ -249,8 +249,7 @@ CORE_BN_SYMBOLS = [
 ]
 
 async def binance_ticker_stream():
-    url = "wss://data-stream." + "binance.vision" + "/stream?streams=!ticker@arr/!miniTicker@arr"
-    logged_first = False
+    url = "wss://data-stream." + "binance.vision" + "/stream?streams=!ticker@arr"
     while True:
         try:
             async with websockets.connect(
@@ -259,51 +258,50 @@ async def binance_ticker_stream():
                 print("[Binance Tickers] Online")
                 async for raw in ws:
                     msg = json.loads(raw)
-                    stream = msg.get("stream", "")
                     d = msg.get("data", [])
-                    if isinstance(d, list) and len(d) > 0:
-                        if not logged_first:
-                            print(f"[Binance Tickers] First data from {stream}: {len(d)} items")
-                            logged_first = True
+                    if isinstance(d, list):
                         for item in d:
-                            ev = item.get("e", "")
                             sym = item.get("s", "")
                             if not is_valid_coin(sym):
                                 continue
-                            if ev in ("24hrTicker", "24hrMiniTicker"):
-                                vol = float(item.get("q", 0))
-                                if vol < 500_000:
-                                    continue
-                                bn_discovered_syms[sym] = vol
-                                key = f"{sym}:BN"
-                                st = market_state.setdefault(key, {
-                                    "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                                    "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
-                                })
-                                st["price"] = float(item.get("c", 0))
-                                if "P" in item:
-                                    st["pct24h"] = round(float(item["P"]), 2)
-                                st["turnover24h"] = vol
+                            vol = float(item.get("q", 0))
+                            if vol < 1_000_000:
+                                continue
+                            bn_discovered_syms[sym] = vol
+                            key = f"{sym}:BN"
+                            st = market_state.setdefault(key, {
+                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                                "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
+                            })
+                            st["price"] = float(item.get("c", 0))
+                            if "P" in item:
+                                st["pct24h"] = round(float(item["P"]), 2)
+                            st["turnover24h"] = vol
         except Exception as e:
             print(f"[Binance Tickers] Reconnecting: {e}")
             await asyncio.sleep(3)
 
 async def binance_depth_worker(chunks: List[str], wid: int):
-    url = BINANCE_WS
+    url = "wss://data-stream." + "binance.vision" + "/ws"
+    streams = []
+    for s in chunks:
+        sl = s.lower()
+        streams.append(f"{sl}@depth20@500ms")
+        streams.append(f"{sl}@depth@500ms")
+        streams.append(f"{sl}@kline_1m")
     while True:
         try:
             async with websockets.connect(
                 url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
             ) as ws:
-                for idx, s in enumerate(chunks):
-                    sl = s.lower()
+                for i in range(0, len(streams), 30):
                     await ws.send(json.dumps({
                         "method": "SUBSCRIBE",
-                        "params": [f"{sl}@depth20@100ms", f"{sl}@depth@100ms", f"{sl}@kline_1m"],
-                        "id": wid * 1000 + idx
+                        "params": streams[i:i + 30],
+                        "id": wid * 100 + i
                     }))
-                    await asyncio.sleep(0.08)
-                print(f"[Binance Depth {wid}] Subscribed {len(chunks)} coins")
+                    await asyncio.sleep(0.55)
+                print(f"[Binance Depth {wid}] Online ({len(chunks)} coins)")
                 async for raw in ws:
                     msg = json.loads(raw)
                     if not isinstance(msg, dict):
@@ -324,47 +322,22 @@ async def binance_depth_worker(chunks: List[str], wid: int):
                                 "price": c_price, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0
                             })
                             st["price"] = c_price
-                            if st.get("turnover24h", 0) <= 0:
-                                st["turnover24h"] = 5_000_000.0
                             update_1m_candle(key, int(k["t"]), float(k["h"]), float(k["l"]), c_price, float(k["q"]))
         except Exception as e:
             print(f"[Binance Depth {wid}] Reconnecting: {e}")
-            await asyncio.sleep(3)
+            await asyncio.sleep(4)
 
 async def start_binance_workers():
     asyncio.create_task(binance_ticker_stream())
-    started_syms = set()
-    wid = 1
-
-    initial_bn = []
-    for s in CORE_BN_SYMBOLS:
-        if is_valid_coin(s) and s not in initial_bn:
-            initial_bn.append(s)
-
-    for idx in range(0, len(initial_bn), 25):
-        batch = initial_bn[idx:idx + 25]
-        started_syms.update(batch)
-        asyncio.create_task(binance_depth_worker(batch, wid))
-        wid += 1
-        await asyncio.sleep(0.15)
-    print(f"[Binance] Initial depth workers started: {len(started_syms)} coins")
-
-    while True:
-        await asyncio.sleep(4.0)
-        new_syms = [
-            s for s, vol in sorted(bn_discovered_syms.items(), key=lambda x: x[1], reverse=True)
-            if s not in started_syms
-        ][:200 - len(started_syms)]
-        if new_syms:
-            for idx in range(0, len(new_syms), 25):
-                batch = new_syms[idx:idx + 25]
-                started_syms.update(batch)
-                asyncio.create_task(binance_depth_worker(batch, wid))
-                wid += 1
-                await asyncio.sleep(0.15)
-            print(f"[Binance] Total active depth symbols: {len(started_syms)}")
-        if len(started_syms) >= 200:
+    for _ in range(16):
+        if len(bn_discovered_syms) >= 80:
             break
+        await asyncio.sleep(0.5)
+    top_bn = sorted(bn_discovered_syms.keys(), key=lambda s: bn_discovered_syms[s], reverse=True)[:150]
+    print(f"[Binance] Starting 3 clean workers for {len(top_bn)} coins")
+    for idx in range(0, len(top_bn), 50):
+        asyncio.create_task(binance_depth_worker(top_bn[idx:idx + 50], idx // 50 + 1))
+        await asyncio.sleep(1.0)
 
 async def analyzer_loop():
     while True:
@@ -400,9 +373,6 @@ async def get_screener():
 @app.get("/api/klines")
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
     is_bn = symbol.endswith(":BN")
-@app.get("/api/klines")
-async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
-    is_bn = symbol.endswith(":BN")
     raw_sym = symbol.replace(":BN", "").replace(":BY", "")
     async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
         if is_bn:
@@ -432,3 +402,4 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8005)
+
