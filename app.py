@@ -16,10 +16,6 @@ BYBIT_REST = "https://api." + "bybit.com"
 BYBIT_WS = "wss://stream." + "bybit.com" + "/v5/public/linear"
 BINANCE_REST = "https://fapi." + "binance.com"
 BINANCE_WS = "wss://fstream." + "binance.com" + "/stream"
-PAPRIKA_URL = "https://api." + "coinpaprika.com" + "/v1/tickers"
-
-
-
 
 market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
@@ -27,12 +23,14 @@ wall_timers: Dict[str, Dict[str, Dict[str, float]]] = {}
 kline_history: Dict[str, deque] = {}
 
 BAD_PREFIXES = (
-    "XAG", "XAU", "SOXL", "SOXS", "QQQ", "SPY", "IWM", "TLT", "GLD", "SLV", "HOOD", "MARA", "RIOT", "XYZ", "AMD", "AAPL", "AMZN", "ARM", "ASML", "AVGO", "BABA", "ADBE", "AMAT",
-    "NVDA", "TSLA", "META", "MSFT", "GOOGL", "NFLX", "COIN", "MSTR", "PLTR",
-    "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
-    "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD",
-    "NKE", "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY"
+    "XAG", "XAU", "CL", "BZ", "NG", "SOXL", "SOXS", "QQQ", "SPY", "IWM", "TLT", "GLD", "SLV",
+    "HOOD", "MARA", "RIOT", "XYZ", "AMD", "AAPL", "AMZN", "ARM", "ASML", "AVGO", "BABA",
+    "ADBE", "AMAT", "NVDA", "TSLA", "META", "MSFT", "GOOGL", "NFLX", "COIN", "MSTR",
+    "PLTR", "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
+    "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD", "NKE",
+    "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD"
 )
+
 FALLBACK_BN = [
     "BTCUSDT","ETHUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","BNBUSDT","ADAUSDT","AVAXUSDT",
     "LINKUSDT","SUIUSDT","TRXUSDT","DOTUSDT","TONUSDT","NEARUSDT","LTCUSDT","APTUSDT",
@@ -41,7 +39,8 @@ FALLBACK_BN = [
     "VETUSDT","HBARUSDT","ICPUSDT","STXUSDT","IMXUSDT","GRTUSDT","TAOUSDT","ONDOUSDT",
     "JUPUSDT","PYTHUSDT","WIFUSDT","1000BONKUSDT","1000FLOKIUSDT","ORDIUSDT","GALAUSDT","SANDUSDT",
     "MANAUSDT","AXSUSDT","EGLDUSDT","THETAUSDT","RUNEUSDT","FLOWUSDT","CHZUSDT","CRVUSDT",
-    "LDOUSDT","MKRUSDT","SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT"
+    "LDOUSDT","MKRUSDT","SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT",
+    "1000SHIBUSDT","1000LUNCUSDT","1000XECUSDT","1000SATSUSDT","1000RATSUSDT","1000CATUSDT"
 ]
 
 def is_valid_coin(sym: str) -> bool:
@@ -52,17 +51,26 @@ def is_valid_coin(sym: str) -> bool:
         and not any(sym.startswith(b) for b in BAD_PREFIXES)
     )
 
+def to_binance_sym(sym: str) -> str:
+    if sym.endswith("1000USDT"):
+        return "1000" + sym[:-8] + "USDT"
+    return sym
+
 async def get_bybit_top_symbols() -> List[str]:
-    async with httpx.AsyncClient(timeout=10.0) as c:
-        r = await c.get(f"{BYBIT_REST}/v5/market/tickers", params={"category": "linear"})
-        lst = r.json().get("result", {}).get("list", [])
-        coins = [
-            x for x in lst
-            if is_valid_coin(x.get("symbol", ""))
-            and float(x.get("turnover24h", 0)) >= 500_000
-        ]
-        coins.sort(key=lambda x: float(x.get("turnover24h", 0)), reverse=True)
-        return [x["symbol"] for x in coins]
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as c:
+            r = await c.get(f"{BYBIT_REST}/v5/market/tickers", params={"category": "linear"})
+            lst = r.json().get("result", {}).get("list", [])
+            coins = [
+                x for x in lst
+                if is_valid_coin(x.get("symbol", ""))
+                and float(x.get("turnover24h", 0)) >= 500_000
+            ]
+            coins.sort(key=lambda x: float(x.get("turnover24h", 0)), reverse=True)
+            return [x["symbol"] for x in coins]
+    except Exception as e:
+        print("Bybit list error:", e)
+        return []
 
 async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
     try:
@@ -86,18 +94,19 @@ async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
                     }
                 return [x["symbol"] for x in coins]
     except Exception as e:
-        print("Binance direct blocked, using liquid Bybit universe:", e)
+        print("Binance direct blocked, building from liquid list:", e)
 
     merged = []
-    for sym in list(bybit_syms) + FALLBACK_BN:
-        if sym not in merged:
-            merged.append(sym)
-            key = f"{sym}:BN"
+    for raw in list(bybit_syms) + FALLBACK_BN:
+        bn_sym = to_binance_sym(raw)
+        if bn_sym not in merged:
+            merged.append(bn_sym)
+            key = f"{bn_sym}:BN"
             market_state.setdefault(key, {
-                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                "symbol": key, "exchange": "BINANCE", "raw_symbol": bn_sym,
                 "price": 0.0, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0,
             })
-    return merged
+    return merged[:180]
 
 def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: List[List[str]]):
     if key not in orderbooks or book_type == "snapshot":
@@ -129,15 +138,6 @@ def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, t
         dq[-1] = item
     else:
         dq.append(item)
-
-def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
-    dq = kline_history.setdefault(key, deque(maxlen=120))
-    item = {"ts": ts, "high": high, "low": low, "close": close, "turnover": turnover}
-    if dq and dq[-1]["ts"] == ts:
-        dq[-1] = item
-    else:
-        dq.append(item)
-
 def calc_metrics(key: str, price: float) -> Dict[str, float]:
     dq = kline_history.get(key)
     if not dq or len(dq) < 2 or price <= 0:
@@ -152,7 +152,7 @@ def calc_metrics(key: str, price: float) -> Dict[str, float]:
         max(cs[i]["high"] - cs[i]["low"], abs(cs[i]["high"] - cs[i - 1]["close"]), abs(cs[i]["low"] - cs[i - 1]["close"]))
         for i in range(1, len(cs))
     ]
-    atr = sum(trs[-30:]) / len(trs[-30:]) if trs else 0.0
+    atr = sum(trs[-20:]) / len(trs[-20:]) if trs else 0.0
     natr = round((atr / price) * 100 * 10, 2)
     return {"vol_idx_1m": vi1, "vol_idx_5m": vi5, "natr": natr}
 
@@ -165,7 +165,7 @@ def analyze_symbol(key: str):
     now = time.time()
     bids_all = sorted([{"price": p, "usd": p * q} for p, q in book["b"].items() if price * 0.90 <= p < price], key=lambda x: x["usd"], reverse=True)
     asks_all = sorted([{"price": p, "usd": p * q} for p, q in book["a"].items() if price < p <= price * 1.10], key=lambda x: x["usd"], reverse=True)
-    bids_top, asks_top = bids_all[:25], asks_all[:25]
+    bids_top, asks_top = bids_all[:20], asks_all[:20]
 
     sym_timers = wall_timers.setdefault(key, {})
     active_keys = set()
@@ -201,11 +201,11 @@ def analyze_symbol(key: str):
     st["bid_pressure"] = round(tb / (tb + ta) * 100, 1) if (tb + ta) > 0 else 50.0
     st["bids_top"] = [
         {"price": x["price"], "usd": round(x["usd"]), "dist": round((price - x["price"]) / price * 100, 2), "life": int(now - sym_timers[f"BID_{x['price']}"]["since"]) if f"BID_{x['price']}" in sym_timers else 0}
-        for x in bids_top
+        for x in bids_top[:12]
     ]
     st["asks_top"] = [
         {"price": x["price"], "usd": round(x["usd"]), "dist": round((x["price"] - price) / price * 100, 2), "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0}
-        for x in asks_top
+        for x in asks_top[:12]
     ]
 
 async def bybit_worker(chunks: List[str], wid: int):
@@ -309,8 +309,9 @@ async def startup_event():
     print(f"Loaded: Bybit={len(bybit_syms)}, Binance={len(binance_syms)}")
     for idx in range(0, len(bybit_syms), 45):
         asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 45], idx // 45 + 1))
-    for idx in range(0, len(binance_syms), 45):
-        asyncio.create_task(binance_worker(binance_syms[idx:idx + 45], idx // 45 + 1))
+    for idx in range(0, len(binance_syms), 25):
+        asyncio.create_task(binance_worker(binance_syms[idx:idx + 25], idx // 25 + 1))
+        await asyncio.sleep(0.15)
     asyncio.create_task(analyzer_loop())
 
 @app.get("/", response_class=HTMLResponse)
