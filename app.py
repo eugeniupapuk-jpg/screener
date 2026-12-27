@@ -220,41 +220,78 @@ def to_binance_sym(sym: str) -> str:
     return sym
 
 async def binance_ticker_stream():
+    url = "wss://fstream." + "binance.com" + "/ws/!ticker@arr"
     while True:
         try:
             async with websockets.connect(
-                BINANCE_WS, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
+                url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
             ) as ws:
-                await ws.send(json.dumps({"method": "SUBSCRIBE", "params": ["!ticker@arr", "!markPrice@arr@1s"], "id": 1}))
                 print("[Binance Tickers] Online")
                 async for raw in ws:
                     msg = json.loads(raw)
                     if isinstance(msg, list):
                         for item in msg:
-                            ev = item.get("e")
-                            if ev == "24hrTicker":
-                                sym = item.get("s", "")
-                                if not is_valid_coin(sym):
-                                    continue
-                                vol = float(item.get("q", 0))
-                                if vol < 500_000:
-                                    continue
-                                bn_discovered_syms[sym] = vol
-                                key = f"{sym}:BN"
-                                st = market_state.setdefault(key, {
-                                    "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                                    "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
-                                })
-                                st["price"] = float(item.get("c", 0))
-                                st["pct24h"] = round(float(item.get("P", 0)), 2)
-                                st["turnover24h"] = vol
-                            elif ev == "markPriceUpdate":
-                                key = f"{item.get('s', '')}:BN"
-                                if key in market_state and "r" in item:
-                                    market_state[key]["funding"] = round(float(item["r"]) * 100, 4)
+                            sym = item.get("s", "")
+                            if not is_valid_coin(sym):
+                                continue
+                            vol = float(item.get("q", 0))
+                            if vol < 500_000:
+                                continue
+                            bn_discovered_syms[sym] = vol
+                            key = f"{sym}:BN"
+                            st = market_state.setdefault(key, {
+                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                                "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
+                            })
+                            st["price"] = float(item.get("c", 0))
+                            st["pct24h"] = round(float(item.get("P", 0)), 2)
+                            st["turnover24h"] = vol
         except Exception as e:
             print(f"[Binance Tickers] Reconnecting: {e}")
             await asyncio.sleep(3)
+
+async def binance_depth_worker(chunks: List[str], wid: int):
+    streams = []
+    for s in chunks:
+        sl = s.lower()
+        streams.append(f"{sl}@depth20@500ms")
+        streams.append(f"{sl}@depth@500ms")
+        streams.append(f"{sl}@kline_1m")
+    url = "wss://fstream." + "binance.com" + "/stream?streams=" + "/".join(streams)
+    while True:
+        try:
+            async with websockets.connect(
+                url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
+            ) as ws:
+                print(f"[Binance Depth {wid}] Online ({len(chunks)} coins)")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    d = msg.get("data", msg)
+                    if not isinstance(d, dict):
+                        continue
+                    ev = d.get("e")
+                    sym = d.get("s", "").upper()
+                    if not sym:
+                        continue
+                    key = f"{sym}:BN"
+                    if ev == "depthUpdate":
+                        update_local_book(key, "delta", d.get("b", []), d.get("a", []))
+                    elif ev == "kline":
+                        k = d.get("k", {})
+                        if k:
+                            c_price = float(k["c"])
+                            st = market_state.setdefault(key, {
+                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                                "price": c_price, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0
+                            })
+                            st["price"] = c_price
+                            if st.get("turnover24h", 0) <= 0:
+                                st["turnover24h"] = 5_000_000.0
+                            update_1m_candle(key, int(k["t"]), float(k["h"]), float(k["l"]), c_price, float(k["q"]))
+        except Exception as e:
+            print(f"[Binance Depth {wid}] Reconnecting: {e}")
+            await asyncio.sleep(3)
+
 
 async def binance_depth_worker(chunks: List[str], wid: int):
     streams = []
