@@ -225,14 +225,15 @@ async def binance_ticker_stream():
             async with websockets.connect(
                 BINANCE_WS, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
             ) as ws:
-                await ws.send(json.dumps({
-                    "method": "SUBSCRIBE",
-                    "params": ["!ticker@arr", "!markPrice@arr@1s"],
-                    "id": 1
-                }))
+                await ws.send(json.dumps({"method": "SUBSCRIBE", "params": ["!ticker@arr"], "id": 1}))
+                await asyncio.sleep(0.1)
+                await ws.send(json.dumps({"method": "SUBSCRIBE", "params": ["!markPrice@arr@1s"], "id": 2}))
                 print("[Binance Tickers] Online")
                 async for raw in ws:
                     msg = json.loads(raw)
+                    if "error" in msg:
+                        print("[Binance Tickers Error]:", msg)
+                        continue
                     stream = msg.get("stream", "")
                     d = msg.get("data", [])
                     if stream == "!ticker@arr" and isinstance(d, list):
@@ -273,16 +274,19 @@ async def binance_depth_worker(chunks: List[str], wid: int):
             async with websockets.connect(
                 BINANCE_WS, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
             ) as ws:
-                for i in range(0, len(streams), 45):
+                for i in range(0, len(streams), 30):
                     await ws.send(json.dumps({
                         "method": "SUBSCRIBE",
-                        "params": streams[i:i + 45],
+                        "params": streams[i:i + 30],
                         "id": wid * 1000 + i
                     }))
                     await asyncio.sleep(0.1)
                 print(f"[Binance Depth {wid}] Online ({len(chunks)} coins)")
                 async for raw in ws:
                     msg = json.loads(raw)
+                    if "error" in msg:
+                        print(f"[Binance Depth {wid} Error]:", msg)
+                        continue
                     stream = msg.get("stream", "")
                     d = msg.get("data", {})
                     if not stream:
@@ -297,15 +301,26 @@ async def binance_depth_worker(chunks: List[str], wid: int):
                         k = d.get("k", {})
                         if k:
                             c_price = float(k["c"])
-                            st = market_state.setdefault(key, {
-                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                                "price": c_price, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0
-                            })
-                            st["price"] = c_price
+                            if key in market_state:
+                                market_state[key]["price"] = c_price
                             update_1m_candle(key, int(k["t"]), float(k["h"]), float(k["l"]), c_price, float(k["q"]))
         except Exception as e:
             print(f"[Binance Depth {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
+
+async def start_binance_workers():
+    asyncio.create_task(binance_ticker_stream())
+    for _ in range(30):
+        if len(bn_discovered_syms) >= 50:
+            break
+        await asyncio.sleep(0.5)
+    bn_syms = sorted(bn_discovered_syms.keys(), key=lambda s: bn_discovered_syms[s], reverse=True)[:200]
+    if not bn_syms:
+        bn_syms = CORE_BN_SYMBOLS[:100]
+    print(f"Binance real WS symbols ready: {len(bn_syms)}")
+    for idx in range(0, len(bn_syms), 25):
+        asyncio.create_task(binance_depth_worker(bn_syms[idx:idx + 25], idx // 25 + 1))
+        await asyncio.sleep(0.15)
 
 async def analyzer_loop():
     while True:
@@ -319,21 +334,10 @@ async def analyzer_loop():
 @app.on_event("startup")
 async def startup_event():
     bybit_syms = await get_bybit_top_symbols()
-    bn_syms = []
-    for raw in CORE_BN_SYMBOLS + [to_binance_sym(s) for s in bybit_syms]:
-        if is_valid_coin(raw) and raw not in bn_syms:
-            bn_syms.append(raw)
-    bn_syms = bn_syms[:175]
-
-    print(f"Loaded: Bybit={len(bybit_syms)}, Binance={len(bn_syms)}")
+    print(f"Loaded: Bybit={len(bybit_syms)}")
     for idx in range(0, len(bybit_syms), 45):
         asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 45], idx // 45 + 1))
-
-    asyncio.create_task(binance_ticker_stream())
-    for idx in range(0, len(bn_syms), 25):
-        asyncio.create_task(binance_depth_worker(bn_syms[idx:idx + 25], idx // 25 + 1))
-        await asyncio.sleep(0.15)
-
+    asyncio.create_task(start_binance_workers())
     asyncio.create_task(analyzer_loop())
 
 @app.get("/", response_class=HTMLResponse)
