@@ -14,8 +14,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 BYBIT_REST = "https://api." + "bybit.com"
 BYBIT_WS = "wss://stream." + "bybit.com" + "/v5/public/linear"
-BINANCE_REST = "https://fapi." + "binance.com"
-BINANCE_WS = "wss://fstream." + "binance.com" + "/ws"
+BINANCE_REST = "https://data-api." + "binance.vision"
+BINANCE_WS = "wss://data-stream." + "binance.vision" + "/ws"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -33,7 +33,7 @@ BAD_PREFIXES = (
     "ADBE", "AMAT", "NVDA", "TSLA", "META", "MSFT", "GOOGL", "NFLX", "COIN", "MSTR",
     "PLTR", "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
     "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD", "NKE",
-    "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD"
+    "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD", "EUR"
 )
 
 def is_valid_coin(sym: str) -> bool:
@@ -75,11 +75,11 @@ def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: Lis
             book["a"].pop(p, None)
         else:
             book["a"][p] = q
-    if len(book["b"]) > 120:
-        for p in sorted(book["b"].keys())[:-90]:
+    if len(book["b"]) > 150:
+        for p in sorted(book["b"].keys())[:-110]:
             book["b"].pop(p, None)
-    if len(book["a"]) > 120:
-        for p in sorted(book["a"].keys())[90:]:
+    if len(book["a"]) > 150:
+        for p in sorted(book["a"].keys())[110:]:
             book["a"].pop(p, None)
 
 def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
@@ -201,21 +201,18 @@ async def bybit_worker(chunks: List[str], wid: int):
 CORE_BN_SYMBOLS = [
     "BTCUSDT","ETHUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","BNBUSDT","ADAUSDT","AVAXUSDT",
     "LINKUSDT","SUIUSDT","TRXUSDT","DOTUSDT","NEARUSDT","LTCUSDT","APTUSDT","UNIUSDT",
-    "1000PEPEUSDT","BCHUSDT","ATOMUSDT","ETCUSDT","FILUSDT","INJUSDT","OPUSDT","ARBUSDT",
+    "PEPEUSDT","BCHUSDT","ATOMUSDT","ETCUSDT","FILUSDT","INJUSDT","OPUSDT","ARBUSDT",
     "AAVEUSDT","RENDERUSDT","TIAUSDT","FETUSDT","SEIUSDT","WLDUSDT","ALGOUSDT","VETUSDT",
     "HBARUSDT","ICPUSDT","STXUSDT","IMXUSDT","GRTUSDT","TAOUSDT","ONDOUSDT","JUPUSDT",
-    "PYTHUSDT","WIFUSDT","1000BONKUSDT","1000FLOKIUSDT","ORDIUSDT","GALAUSDT","SANDUSDT",
-    "MANAUSDT","AXSUSDT","EGLDUSDT","THETAUSDT","RUNEUSDT","FLOWUSDT","CHZUSDT","CRVUSDT",
-    "LDOUSDT","SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT","1000SHIBUSDT",
-    "1000LUNCUSDT","1000XECUSDT","1000SATSUSDT","1000RATSUSDT","1000CATUSDT","WUSDT","STRKUSDT",
-    "ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT","POPCATUSDT","MEWUSDT","BRETTUSDT","NEIROUSDT",
-    "PNUTUSDT","ACTUSDT","GOATUSDT","MOODENGUSDT","VIRTUALUSDT","AI16ZUSDT","FARTCOINUSDT",
-    "PENGUUSDT","TRUMPUSDT","MELANIAUSDT","BERAUSDT","KAITOUSDT","IPUSDT","LAYERUSDT",
-    "ANIMEUSDT","SHELLUSDT","REDUSDT","TONUSDT"
+    "PYTHUSDT","WIFUSDT","BONKUSDT","FLOKIUSDT","ORDIUSDT","GALAUSDT","SANDUSDT","MANAUSDT",
+    "AXSUSDT","EGLDUSDT","THETAUSDT","RUNEUSDT","FLOWUSDT","CHZUSDT","CRVUSDT","LDOUSDT",
+    "SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT","SHIBUSDT","LUNCUSDT",
+    "XECUSDT","1000SATSUSDT","WUSDT","STRKUSDT","ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT",
+    "TONUSDT","NEIROUSDT","PNUTUSDT","ACTUSDT","PENGUUSDT","TRUMPUSDT","BERAUSDT","KAITOUSDT"
 ]
 
 async def binance_ticker_stream():
-    url = "wss://fstream." + "binance.com" + "/stream?streams=!ticker@arr/!miniTicker@arr/!markPrice@arr@1s"
+    url = "wss://data-stream." + "binance.vision" + "/stream?streams=!ticker@arr/!miniTicker@arr"
     logged_first = False
     while True:
         try:
@@ -250,16 +247,12 @@ async def binance_ticker_stream():
                                 if "P" in item:
                                     st["pct24h"] = round(float(item["P"]), 2)
                                 st["turnover24h"] = vol
-                            elif ev == "markPriceUpdate":
-                                key = f"{sym}:BN"
-                                if key in market_state and "r" in item:
-                                    market_state[key]["funding"] = round(float(item["r"]) * 100, 4)
         except Exception as e:
             print(f"[Binance Tickers] Reconnecting: {e}")
             await asyncio.sleep(3)
 
 async def binance_depth_worker(chunks: List[str], wid: int):
-    url = "wss://fstream." + "binance.com" + "/ws"
+    url = BINANCE_WS
     while True:
         try:
             async with websockets.connect(
@@ -269,7 +262,7 @@ async def binance_depth_worker(chunks: List[str], wid: int):
                     sl = s.lower()
                     await ws.send(json.dumps({
                         "method": "SUBSCRIBE",
-                        "params": [f"{sl}@depth20@500ms", f"{sl}@depth@500ms", f"{sl}@kline_1m"],
+                        "params": [f"{sl}@depth20@100ms", f"{sl}@depth@100ms", f"{sl}@kline_1m"],
                         "id": wid * 1000 + idx
                     }))
                     await asyncio.sleep(0.08)
@@ -336,7 +329,6 @@ async def start_binance_workers():
         if len(started_syms) >= 200:
             break
 
-
 async def analyzer_loop():
     while True:
         keys = list(market_state.keys())
@@ -371,12 +363,15 @@ async def get_screener():
 @app.get("/api/klines")
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
     is_bn = symbol.endswith(":BN")
+@app.get("/api/klines")
+async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
+    is_bn = symbol.endswith(":BN")
     raw_sym = symbol.replace(":BN", "").replace(":BY", "")
     async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
         if is_bn:
             try:
                 bn_int = {"1": "1m", "5": "5m", "15": "15m", "60": "1h"}.get(interval, "5m")
-                resp = await client.get(f"{BINANCE_REST}/fapi/v1/klines", params={"symbol": raw_sym, "interval": bn_int, "limit": limit})
+                resp = await client.get(f"{BINANCE_REST}/api/v3/klines", params={"symbol": raw_sym, "interval": bn_int, "limit": limit})
                 raw = resp.json()
                 if isinstance(raw, list) and len(raw) > 0:
                     candles = [
@@ -386,7 +381,9 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
                     return JSONResponse({"symbol": symbol, "candles": candles})
             except Exception:
                 pass
-        by_sym = raw_sym[4:] + "1000USDT" if (is_bn and raw_sym.startswith("1000") and f"{raw_sym[4:]}1000USDT:BY" in market_state) else raw_sym
+        by_sym = raw_sym + "1000USDT" if (is_bn and f"{raw_sym}1000USDT:BY" in market_state) else raw_sym
+        if is_bn and raw_sym in ("PEPEUSDT", "SHIBUSDT", "BONKUSDT", "FLOKIUSDT", "LUNCUSDT", "XECUSDT"):
+            by_sym = "1000" + raw_sym
         resp = await client.get(f"{BYBIT_REST}/v5/market/kline", params={"category": "linear", "symbol": by_sym, "interval": interval, "limit": limit})
         raw = resp.json().get("result", {}).get("list", [])
         candles = [
