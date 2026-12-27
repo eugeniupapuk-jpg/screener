@@ -12,10 +12,10 @@ from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-BYBIT_REST = "https://bybit.com"
-BYBIT_WS = "wss://https://bybit.com"
-BINANCE_REST = "https://binance.vision"
-BINANCE_STREAM = "wss://data-stream.binance.vision"
+BYBIT_REST = "https://api." + "bybit.com"
+BYBIT_WS = "wss://stream." + "bybit.com" + "/v5/public/linear"
+BINANCE_REST = "https://data-api." + "binance.vision"
+BINANCE_STREAM = "wss://data-stream." + "binance.vision"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
