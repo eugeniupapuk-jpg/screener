@@ -396,7 +396,16 @@
     window.setM=(m,b)=>{fm=m;Array.of('m1','m2','m3').forEach(i=>document.getElementById(i).classList.remove('active'));b.classList.add('active');if(m==='spike'){sk='vol_idx_1m';sa=false}ren()};
     window.srt=k=>{if(sk===k)sa=!sa;else{sk=k;sa=false}ren()};
     Array.of('minW','maxD','minE','minL','q').forEach(i=>document.getElementById(i).oninput=()=>{ren();drawD();if(mo)drawM()});
-    loadC();poll();setInterval(poll,1600);setInterval(loadC,12000);
+       const btnFS=document.getElementById('bfs');
+    if(btnFS){
+      btnFS.onclick=null;
+      btnFS.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();togFS();});
+    }
+    document.addEventListener('keydown',e=>{
+      if(e.target.tagName==='INPUT')return;
+      if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А')togFS();
+    });
+
   </script>
 </body>
 </html>
