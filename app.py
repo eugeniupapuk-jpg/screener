@@ -74,7 +74,7 @@ def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: Lis
             book["a"].pop(p, None)
         else:
             book["a"][p] = q
-       if len(book["b"]) > 220:
+    if len(book["b"]) > 220:
         for p in sorted(book["b"].keys())[:-200]:
             book["b"].pop(p, None)
     if len(book["a"]) > 220:
