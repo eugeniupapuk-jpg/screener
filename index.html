@@ -147,13 +147,14 @@
       if(!document.fullscreenElement&&fs)applyFSState(false);
     });
 
-    window.setTool=t=>{
+       window.setTool=t=>{
       tool=t;draft=null;
       if(t!=='ruler')rulerBox=null;
       document.querySelectorAll('.tv-tools .tbtn').forEach(b=>b.classList.remove('active'));
       const el=document.getElementById('tool-'+t);
       if(el)el.classList.add('active');
-      cb.style.cursor=t==='cursor'?'default':'crosshair';
+      cv.style.pointerEvents=t==='cursor'?'none':'auto';
+      cv.style.cursor=t==='cursor'?'default':'crosshair';
       renderCanvas();
     };
 
@@ -179,17 +180,33 @@
       });
     }
 
+    function findIdxByTime(t){
+      if(!candlesData.length)return 0;
+      let best=0,minD=Infinity;
+      for(let i=0;i<candlesData.length;i++){
+        const d=Math.abs(candlesData[i].time-t);
+        if(d<minD){minD=d;best=i;}
+      }
+      return best;
+    }
+
     function getPtFromEvent(e){
-      const rect=cb.getBoundingClientRect();
+      const rect=cv.getBoundingClientRect();
       const x=e.clientX-rect.left,y=e.clientY-rect.top;
       const price=cs.coordinateToPrice(y);
-      const logical=ch.timeScale().coordinateToLogical(x);
-      if(price===null||logical===null||!candlesData.length)return null;
-      const idx=Math.max(0,Math.min(candlesData.length-1,Math.round(logical)));
+      if(price===null||!candlesData.length)return null;
+      const t=ch.timeScale().coordinateToTime(x);
+      let idx=candlesData.length-1;
+      if(t!==null){
+        idx=findIdxByTime(t);
+      }else{
+        const firstX=ch.timeScale().timeToCoordinate(candlesData[0].time);
+        if(firstX!==null&&x<firstX)idx=0;
+      }
       return {idx,time:candlesData[idx].time,price,x,y};
     }
 
-    cb.addEventListener('mousemove',e=>{
+    cv.addEventListener('mousemove',e=>{
       if(tool==='cursor')return;
       hoverPt=getPtFromEvent(e);
       if(draft&&hoverPt){
@@ -199,7 +216,7 @@
       renderCanvas();
     });
 
-    cb.addEventListener('click',e=>{
+    cv.addEventListener('click',e=>{
       if(tool==='cursor')return;
       const pt=getPtFromEvent(e);
       if(!pt)return;
@@ -228,9 +245,22 @@
     function ptToXY(pt){
       if(!candlesData.length)return null;
       const idx=Math.max(0,Math.min(candlesData.length-1,pt.idx));
-      const x=ch.timeScale().logicalToCoordinate(idx);
       const y=cs.priceToCoordinate(pt.price);
-      if(x===null||y===null)return null;
+      if(y===null)return null;
+      let x=ch.timeScale().timeToCoordinate(candlesData[idx].time);
+      if(x===null){
+        const vr=ch.timeScale().getVisibleRange();
+        if(vr){
+          const i1=findIdxByTime(vr.from),i2=findIdxByTime(vr.to);
+          const x1=ch.timeScale().timeToCoordinate(candlesData[i1].time);
+          const x2=ch.timeScale().timeToCoordinate(candlesData[i2].time);
+          if(x1!==null&&x2!==null&&i2!==i1){
+            const step=(x2-x1)/(i2-i1);
+            x=x1+(idx-i1)*step;
+          }
+        }
+      }
+      if(x===null)return null;
       return {x,y};
     }
 
@@ -242,6 +272,7 @@
       const d=Math.floor(h/24),rh=h%24;
       return d+'д '+(rh?rh+'ч':'');
     }
+
     function renderCanvas(){
       ctx.clearRect(0,0,cv.width,cv.height);
       const list=getDrawList().filter(d=>d.type==='trend');
