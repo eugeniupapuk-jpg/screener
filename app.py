@@ -282,11 +282,8 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
             f"{BYBIT_REST}/v5/market/kline",
             params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": 1000},
         )
-
         raw = resp.json().get("result", {}).get("list", [])
         candles = [
-            {
-                       candles = [
             {
                 "time": int(r[0]) // 1000,
                 "open": float(r[1]),
@@ -297,7 +294,6 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
             }
             for r in reversed(raw)
         ]
-
         return JSONResponse({"symbol": symbol, "candles": candles})
 
 if __name__ == "__main__":
