@@ -33,7 +33,6 @@ BAD_PREFIXES = (
     "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD",
     "NKE", "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY"
 )
-
 FALLBACK_BN = [
     "BTCUSDT","ETHUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","BNBUSDT","ADAUSDT","AVAXUSDT",
     "LINKUSDT","SUIUSDT","TRXUSDT","DOTUSDT","TONUSDT","NEARUSDT","LTCUSDT","APTUSDT",
@@ -45,21 +44,27 @@ FALLBACK_BN = [
     "LDOUSDT","MKRUSDT","SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT"
 ]
 
+def is_valid_coin(sym: str) -> bool:
+    return (
+        sym.endswith("USDT")
+        and "-" not in sym
+        and "_" not in sym
+        and not any(sym.startswith(b) for b in BAD_PREFIXES)
+    )
+
 async def get_bybit_top_symbols() -> List[str]:
     async with httpx.AsyncClient(timeout=10.0) as c:
         r = await c.get(f"{BYBIT_REST}/v5/market/tickers", params={"category": "linear"})
         lst = r.json().get("result", {}).get("list", [])
         coins = [
             x for x in lst
-            if x["symbol"].endswith("USDT")
-            and "-" not in x["symbol"]
-            and not any(x["symbol"].startswith(b) for b in BAD_PREFIXES)
-            and float(x.get("turnover24h", 0)) >= 3_000_000
+            if is_valid_coin(x.get("symbol", ""))
+            and float(x.get("turnover24h", 0)) >= 500_000
         ]
         coins.sort(key=lambda x: float(x.get("turnover24h", 0)), reverse=True)
-        return [x["symbol"] for x in coins[:75]]
+        return [x["symbol"] for x in coins]
 
-async def get_binance_top_symbols() -> List[str]:
+async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
     try:
         async with httpx.AsyncClient(timeout=10.0) as c:
             r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
@@ -67,13 +72,11 @@ async def get_binance_top_symbols() -> List[str]:
             if isinstance(data, list) and len(data) > 0:
                 coins = [
                     x for x in data
-                    if isinstance(x, dict) and x.get("symbol", "").endswith("USDT")
-                    and "_" not in x.get("symbol", "")
-                    and not any(x["symbol"].startswith(b) for b in BAD_PREFIXES)
-                    and float(x.get("quoteVolume", 0)) >= 5_000_000
+                    if isinstance(x, dict) and is_valid_coin(x.get("symbol", ""))
+                    and float(x.get("quoteVolume", 0)) >= 1_000_000
                 ]
                 coins.sort(key=lambda x: float(x.get("quoteVolume", 0)), reverse=True)
-                for x in coins[:75]:
+                for x in coins:
                     key = f"{x['symbol']}:BN"
                     market_state[key] = {
                         "symbol": key, "exchange": "BINANCE", "raw_symbol": x["symbol"],
@@ -81,48 +84,20 @@ async def get_binance_top_symbols() -> List[str]:
                         "pct24h": round(float(x.get("priceChangePercent", 0)), 2),
                         "turnover24h": float(x.get("quoteVolume", 0)), "funding": 0.0,
                     }
-                return [x["symbol"] for x in coins[:75]]
+                return [x["symbol"] for x in coins]
     except Exception as e:
-        print("Binance direct blocked, using fallback:", e)
+        print("Binance direct blocked, using liquid Bybit universe:", e)
 
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as c:
-            r = await c.get(PAPRIKA_URL)
-            pdata = r.json()
-            res = []
-            if isinstance(pdata, list):
-                for item in pdata:
-                    base = item.get("symbol", "").upper()
-                    sym = f"1000{base}USDT" if base in ("PEPE", "BONK", "FLOKI") else f"{base}USDT"
-                    q = item.get("quotes", {}).get("USD", {})
-                    vol = float(q.get("volume_24h", 0))
-                    if sym in FALLBACK_BN and sym not in res:
-                        key = f"{sym}:BN"
-                        market_state[key] = {
-                            "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                            "price": float(q.get("price", 0)),
-                            "pct24h": round(float(q.get("percent_change_24h", 0)), 2),
-                            "turnover24h": vol, "funding": 0.0,
-                        }
-                        res.append(sym)
-            for sym in FALLBACK_BN:
-                if sym not in res:
-                    key = f"{sym}:BN"
-                    market_state.setdefault(key, {
-                        "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                        "price": 0.0, "pct24h": 0.0, "turnover24h": 20_000_000.0, "funding": 0.0,
-                    })
-                    res.append(sym)
-            return res[:75]
-    except Exception as e:
-        print("Fallback error:", e)
-        for sym in FALLBACK_BN:
+    merged = []
+    for sym in list(bybit_syms) + FALLBACK_BN:
+        if sym not in merged:
+            merged.append(sym)
             key = f"{sym}:BN"
             market_state.setdefault(key, {
                 "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                "price": 0.0, "pct24h": 0.0, "turnover24h": 20_000_000.0, "funding": 0.0,
+                "price": 0.0, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0,
             })
-        return FALLBACK_BN
+    return merged
 
 def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: List[List[str]]):
     if key not in orderbooks or book_type == "snapshot":
@@ -140,6 +115,20 @@ def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: Lis
             book["a"].pop(p, None)
         else:
             book["a"][p] = q
+    if len(book["b"]) > 80:
+        for p in sorted(book["b"].keys())[:-60]:
+            book["b"].pop(p, None)
+    if len(book["a"]) > 80:
+        for p in sorted(book["a"].keys())[60:]:
+            book["a"].pop(p, None)
+
+def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
+    dq = kline_history.setdefault(key, deque(maxlen=40))
+    item = {"ts": ts, "high": high, "low": low, "close": close, "turnover": turnover}
+    if dq and dq[-1]["ts"] == ts:
+        dq[-1] = item
+    else:
+        dq.append(item)
 
 def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, turnover: float):
     dq = kline_history.setdefault(key, deque(maxlen=120))
@@ -265,6 +254,8 @@ async def binance_worker(chunks: List[str], wid: int):
         streams.append(f"{sl}@depth20@500ms")
         streams.append(f"{sl}@kline_1m")
         streams.append(f"{sl}@markPrice@1s")
+    if wid == 1:
+        streams.append("!ticker@arr")
     url = f"{BINANCE_WS}?streams={'/'.join(streams)}"
     while True:
         try:
@@ -275,6 +266,14 @@ async def binance_worker(chunks: List[str], wid: int):
                     stream = msg.get("stream", "")
                     d = msg.get("data", {})
                     if not stream:
+                        continue
+                    if stream == "!ticker@arr" and isinstance(d, list):
+                        for t in d:
+                            key = f"{t.get('s', '')}:BN"
+                            if key in market_state:
+                                market_state[key]["price"] = float(t.get("c", 0))
+                                market_state[key]["pct24h"] = round(float(t.get("P", 0)), 2)
+                                market_state[key]["turnover24h"] = float(t.get("q", 0))
                         continue
                     sym = stream.split("@")[0].upper()
                     key = f"{sym}:BN"
@@ -294,59 +293,25 @@ async def binance_worker(chunks: List[str], wid: int):
             print(f"[Binance {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
 
-async def binance_24h_refresher():
-    while True:
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as c:
-                r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
-                data = r.json()
-                if isinstance(data, list):
-                    for x in data:
-                        key = f"{x['symbol']}:BN"
-                        if key in market_state:
-                            market_state[key]["pct24h"] = round(float(x.get("priceChangePercent", 0)), 2)
-                            market_state[key]["turnover24h"] = float(x.get("quoteVolume", 0))
-                else:
-                    r2 = await c.get(PAPRIKA_URL)
-                    for item in r2.json():
-                        base = item.get("symbol", "").upper()
-                        sym = f"1000{base}USDT" if base in ("PEPE", "BONK", "FLOKI") else f"{base}USDT"
-                        key = f"{sym}:BN"
-                        q = item.get("quotes", {}).get("USD", {})
-                        if key in market_state:
-                            market_state[key]["pct24h"] = round(float(q.get("percent_change_24h", 0)), 2)
-                            market_state[key]["turnover24h"] = float(q.get("volume_24h", 0))
-        except Exception:
-            pass
-        await asyncio.sleep(30)
-
 async def analyzer_loop():
     while True:
-        for key in list(market_state.keys()):
-            analyze_symbol(key)
-        await asyncio.sleep(1.2)
+        keys = list(market_state.keys())
+        for i in range(0, len(keys), 60):
+            for key in keys[i:i + 60]:
+                analyze_symbol(key)
+            await asyncio.sleep(0.15)
+        await asyncio.sleep(0.8)
 
 @app.on_event("startup")
 async def startup_event():
     bybit_syms = await get_bybit_top_symbols()
-    binance_syms = await get_binance_top_symbols()
+    binance_syms = await get_binance_top_symbols(bybit_syms)
     print(f"Loaded: Bybit={len(bybit_syms)}, Binance={len(binance_syms)}")
-    for idx in range(0, len(bybit_syms), 50):
-        asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 50], idx // 50 + 1))
-    for idx in range(0, len(binance_syms), 40):
-        asyncio.create_task(binance_worker(binance_syms[idx:idx + 40], idx // 40 + 1))
-    asyncio.create_task(binance_24h_refresher())
+    for idx in range(0, len(bybit_syms), 45):
+        asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 45], idx // 45 + 1))
+    for idx in range(0, len(binance_syms), 45):
+        asyncio.create_task(binance_worker(binance_syms[idx:idx + 45], idx // 45 + 1))
     asyncio.create_task(analyzer_loop())
-
-@app.get("/", response_class=HTMLResponse)
-async def index():
-    with open("index.html", "r", encoding="utf-8") as f:
-        return f.read()
-
-@app.get("/api/screener")
-async def get_screener():
-    items = [v for v in market_state.values() if v.get("price", 0) > 0 and "wall_usd" in v]
-    return JSONResponse({"count": len(items), "items": items})
 
 @app.get("/api/klines")
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
