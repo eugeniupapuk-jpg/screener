@@ -211,7 +211,7 @@ CORE_BN_SYMBOLS = [
     "ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT","POPCATUSDT","MEWUSDT","BRETTUSDT","NEIROUSDT",
     "PNUTUSDT","ACTUSDT","GOATUSDT","MOODENGUSDT","VIRTUALUSDT","AI16ZUSDT","FARTCOINUSDT",
     "PENGUUSDT","TRUMPUSDT","MELANIAUSDT","BERAUSDT","KAITOUSDT","IPUSDT","LAYERUSDT",
-    "ANIMEUSDT","SHELLUSDT","REDUSDT","TONUSDT","SUIUSDT","ENAUSDT","JUPUSDT"
+    "ANIMEUSDT","SHELLUSDT","REDUSDT","TONUSDT"
 ]
 
 async def binance_ticker_stream():
@@ -256,6 +256,49 @@ async def binance_ticker_stream():
                                     market_state[key]["funding"] = round(float(item["r"]) * 100, 4)
         except Exception as e:
             print(f"[Binance Tickers] Reconnecting: {e}")
+            await asyncio.sleep(3)
+
+async def binance_depth_worker(chunks: List[str], wid: int):
+    url = "wss://fstream." + "binance.com" + "/ws"
+    while True:
+        try:
+            async with websockets.connect(
+                url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
+            ) as ws:
+                for idx, s in enumerate(chunks):
+                    sl = s.lower()
+                    await ws.send(json.dumps({
+                        "method": "SUBSCRIBE",
+                        "params": [f"{sl}@depth20@500ms", f"{sl}@depth@500ms", f"{sl}@kline_1m"],
+                        "id": wid * 1000 + idx
+                    }))
+                    await asyncio.sleep(0.08)
+                print(f"[Binance Depth {wid}] Subscribed {len(chunks)} coins")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    if not isinstance(msg, dict):
+                        continue
+                    ev = msg.get("e")
+                    sym = msg.get("s", "").upper()
+                    if not sym:
+                        continue
+                    key = f"{sym}:BN"
+                    if ev == "depthUpdate":
+                        update_local_book(key, "delta", msg.get("b", []), msg.get("a", []))
+                    elif ev == "kline":
+                        k = msg.get("k", {})
+                        if k:
+                            c_price = float(k["c"])
+                            st = market_state.setdefault(key, {
+                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                                "price": c_price, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0
+                            })
+                            st["price"] = c_price
+                            if st.get("turnover24h", 0) <= 0:
+                                st["turnover24h"] = 5_000_000.0
+                            update_1m_candle(key, int(k["t"]), float(k["h"]), float(k["l"]), c_price, float(k["q"]))
+        except Exception as e:
+            print(f"[Binance Depth {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
 
 async def start_binance_workers():
