@@ -245,41 +245,25 @@ CORE_BN_SYMBOLS = [
     "AXSUSDT","EGLDUSDT","THETAUSDT","RUNEUSDT","FLOWUSDT","CHZUSDT","CRVUSDT","LDOUSDT",
     "SNXUSDT","COMPUSDT","DYDXUSDT","PENDLEUSDT","ENAUSDT","EIGENUSDT","SHIBUSDT","LUNCUSDT",
     "XECUSDT","1000SATSUSDT","WUSDT","STRKUSDT","ZROUSDT","ZKUSDT","NOTUSDT","DOGSUSDT",
-    "TONUSDT","NEIROUSDT","PNUTUSDT","ACTUSDT","PENGUUSDT","TRUMPUSDT","BERAUSDT","KAITOUSDT"
+    "TONUSDT","NEIROUSDT","PNUTUSDT","ACTUSDT","PENGUUSDT","TRUMPUSDT","BERAUSDT","KAITOUSDT",
+    "POLUSDT","KASUSDT","FTMUSDT","MANTAUSDT","ALTUSDT","PIXELUSDT","PORTALUSDT","AEVOUSDT",
+    "BOMEUSDT","ETHFIUSDT","REZUSDT","BBUSDT","IOUSDT","LISTAUSDT","BANANAUSDT","SCRUSDT",
+    "HMSTRUSDT","CATIUSDT","EIGENUSDT","LUMIAUSDT","KAIAUSDT","COWUSDT","CETUSUSDT","USUALUSDT",
+    "MOVEUSDT","MEUSDT","VELODROMEUSDT","VANAUSDT","BIOUSDT","AIXBTUSDT","CGPTUSDT","COOKIEUSDT"
 ]
 
-async def binance_ticker_stream():
-    url = "wss://data-stream." + "binance.vision" + "/stream?streams=!ticker@arr"
-    while True:
-        try:
-            async with websockets.connect(
-                url, ping_interval=20, ping_timeout=None, max_size=None, additional_headers=HEADERS
-            ) as ws:
-                print("[Binance Tickers] Online")
-                async for raw in ws:
-                    msg = json.loads(raw)
-                    d = msg.get("data", [])
-                    if isinstance(d, list):
-                        for item in d:
-                            sym = item.get("s", "")
-                            if not is_valid_coin(sym):
-                                continue
-                            vol = float(item.get("q", 0))
-                            if vol < 1_000_000:
-                                continue
-                            bn_discovered_syms[sym] = vol
-                            key = f"{sym}:BN"
-                            st = market_state.setdefault(key, {
-                                "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
-                                "price": 0.0, "pct24h": 0.0, "turnover24h": 0.0, "funding": 0.0
-                            })
-                            st["price"] = float(item.get("c", 0))
-                            if "P" in item:
-                                st["pct24h"] = round(float(item["P"]), 2)
-                            st["turnover24h"] = vol
-        except Exception as e:
-            print(f"[Binance Tickers] Reconnecting: {e}")
-            await asyncio.sleep(3)
+async def start_binance_workers():
+    asyncio.create_task(binance_ticker_stream())
+    await asyncio.sleep(2.0)
+    merged = list(bn_discovered_syms.keys())
+    for s in CORE_BN_SYMBOLS:
+        if is_valid_coin(s) and s not in merged:
+            merged.append(s)
+    top_bn = merged[:150]
+    print(f"[Binance] Starting 3 clean workers for {len(top_bn)} coins")
+    for idx in range(0, len(top_bn), 50):
+        asyncio.create_task(binance_depth_worker(top_bn[idx:idx + 50], idx // 50 + 1))
+        await asyncio.sleep(1.0)
 
 async def binance_depth_worker(chunks: List[str], wid: int):
     url = "wss://data-stream." + "binance.vision" + "/ws"
