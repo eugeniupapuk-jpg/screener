@@ -17,6 +17,10 @@ BYBIT_WS = "wss://stream." + "bybit.com" + "/v5/public/linear"
 BINANCE_REST = "https://fapi." + "binance.com"
 BINANCE_WS = "wss://fstream." + "binance.com" + "/stream"
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
+
 market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
 wall_timers: Dict[str, Dict[str, Dict[str, float]]] = {}
@@ -58,7 +62,7 @@ def to_binance_sym(sym: str) -> str:
 
 async def get_bybit_top_symbols() -> List[str]:
     try:
-        async with httpx.AsyncClient(timeout=12.0) as c:
+        async with httpx.AsyncClient(timeout=12.0, headers=HEADERS) as c:
             r = await c.get(f"{BYBIT_REST}/v5/market/tickers", params={"category": "linear"})
             lst = r.json().get("result", {}).get("list", [])
             coins = [
@@ -74,8 +78,10 @@ async def get_bybit_top_symbols() -> List[str]:
 
 async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as c:
+        async with httpx.AsyncClient(timeout=12.0, headers=HEADERS) as c:
             r = await c.get(f"{BINANCE_REST}/fapi/v1/ticker/24hr")
+            if r.status_code != 200:
+                print(f"Binance REST status {r.status_code}: {r.text[:200]}")
             data = r.json()
             if isinstance(data, list) and len(data) > 0:
                 coins = [
@@ -92,7 +98,7 @@ async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
                         "pct24h": round(float(x.get("priceChangePercent", 0)), 2),
                         "turnover24h": float(x.get("quoteVolume", 0)), "funding": 0.0,
                     }
-                return [x["symbol"] for x in coins]
+                return [x["symbol"] for x in coins[:200]]
     except Exception as e:
         print("Binance direct blocked, building from liquid list:", e)
 
@@ -107,7 +113,6 @@ async def get_binance_top_symbols(bybit_syms: List[str]) -> List[str]:
                 "price": 0.0, "pct24h": 0.0, "turnover24h": 5_000_000.0, "funding": 0.0,
             })
     return merged[:180]
-
 def update_local_book(key: str, book_type: str, bids: List[List[str]], asks: List[List[str]]):
     if key not in orderbooks or book_type == "snapshot":
         orderbooks[key] = {"b": {}, "a": {}}
@@ -138,6 +143,7 @@ def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, t
         dq[-1] = item
     else:
         dq.append(item)
+
 def calc_metrics(key: str, price: float) -> Dict[str, float]:
     dq = kline_history.get(key)
     if not dq or len(dq) < 2 or price <= 0:
@@ -207,7 +213,6 @@ def analyze_symbol(key: str):
         {"price": x["price"], "usd": round(x["usd"]), "dist": round((x["price"] - price) / price * 100, 2), "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0}
         for x in asks_top[:12]
     ]
-
 async def bybit_worker(chunks: List[str], wid: int):
     topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.50.{s}", f"kline.1.{s}")]
     while True:
@@ -256,10 +261,24 @@ async def binance_worker(chunks: List[str], wid: int):
         streams.append(f"{sl}@markPrice@1s")
     if wid == 1:
         streams.append("!ticker@arr")
-    url = f"{BINANCE_WS}?streams={'/'.join(streams)}"
+
     while True:
         try:
-            async with websockets.connect(url, ping_interval=20, ping_timeout=None, max_size=None) as ws:
+            async with websockets.connect(
+                BINANCE_WS,
+                ping_interval=20,
+                ping_timeout=None,
+                max_size=None,
+                additional_headers=HEADERS
+            ) as ws:
+                for i in range(0, len(streams), 30):
+                    await ws.send(json.dumps({
+                        "method": "SUBSCRIBE",
+                        "params": streams[i:i + 30],
+                        "id": wid * 100 + i
+                    }))
+                    await asyncio.sleep(0.1)
+
                 print(f"[Binance {wid}] Online ({len(chunks)} coins)")
                 async for raw in ws:
                     msg = json.loads(raw)
@@ -275,11 +294,18 @@ async def binance_worker(chunks: List[str], wid: int):
                                 market_state[key]["pct24h"] = round(float(t.get("P", 0)), 2)
                                 market_state[key]["turnover24h"] = float(t.get("q", 0))
                         continue
+
                     sym = stream.split("@")[0].upper()
                     key = f"{sym}:BN"
-                    st = market_state.setdefault(key, {"symbol": key, "exchange": "BINANCE", "raw_symbol": sym, "price": 0, "pct24h": 0, "turnover24h": 0, "funding": 0})
+                    st = market_state.setdefault(key, {
+                        "symbol": key, "exchange": "BINANCE", "raw_symbol": sym,
+                        "price": 0, "pct24h": 0, "turnover24h": 0, "funding": 0
+                    })
+
                     if "@depth20" in stream:
-                        update_local_book(key, "snapshot", d.get("b", []), d.get("a", []))
+                        bids = d.get("b") or d.get("bids") or []
+                        asks = d.get("a") or d.get("asks") or []
+                        update_local_book(key, "snapshot", bids, asks)
                     elif "@kline_1m" in stream:
                         k = d.get("k", {})
                         if k:
@@ -331,7 +357,7 @@ async def get_screener():
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(300)):
     is_bn = symbol.endswith(":BN")
     raw_sym = symbol.replace(":BN", "").replace(":BY", "")
-    async with httpx.AsyncClient(timeout=5.0) as client:
+    async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
         if is_bn:
             bn_int = {"1": "1m", "5": "5m", "15": "15m", "60": "1h"}.get(interval, "5m")
             resp = await client.get(f"{BINANCE_REST}/fapi/v1/klines", params={"symbol": raw_sym, "interval": bn_int, "limit": limit})
