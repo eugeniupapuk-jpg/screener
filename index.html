@@ -325,7 +325,7 @@
       const d=Math.floor(h/24),rh=h%24;
       return d+'д '+(rh?rh+'ч':'');
     }
-    function renderCanvas(){
+       function renderCanvas(){
       ctx.clearRect(0,0,cv.width,cv.height);
       const rightAxisW=ch.priceScale('right').width()||55;
       const plotW=cv.width-rightAxisW;
@@ -339,10 +339,11 @@
           if(candlesData[i].low<lo24)lo24=candlesData[i].low;
         }
         if(hi24>0&&lo24<Infinity&&hi24>lo24){
-          [
-            {price:hi24,label:'Макс. 24ч '+hi24},
-            {price:lo24,label:'Мин. 24ч '+lo24}
-          ].forEach(lv=>{
+          const levels=[
+            {price:hi24,label:'Max 24h '+hi24},
+            {price:lo24,label:'Min 24h '+lo24}
+          ];
+          levels.forEach(lv=>{
             const y=cs.priceToCoordinate(lv.price);
             if(y===null||y<6||y>cv.height-6)return;
             ctx.save();
@@ -383,7 +384,7 @@
           ctx.lineTo(plotW,Math.round(w.y)+0.5);
           ctx.stroke();
 
-          const txt=`${w.side} ${fmt(w.usd)} · ${fmtL(w.life)}`;
+          const txt=w.side+' '+fmt(w.usd)+' · '+fmtL(w.life);
           ctx.font='bold 11px sans-serif';
           const tw=ctx.measureText(txt).width+12;
           const th=18;
