@@ -407,10 +407,12 @@
           });
         }
       }
-           requestAnimationFrame(()=>{
+                 requestAnimationFrame(()=>{
         resizeChart();
         drawD();
       });
+    }
+
 
        function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
