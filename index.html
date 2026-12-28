@@ -326,8 +326,12 @@
       localStorage.setItem('tv_tf',tf);
       const r=await fetch('/api/klines?symbol='+cur+'&interval='+tf+'&limit=1000');
       const d=await r.json();
-      const list=d.candles||new Array();
+           const rawList=d.candles||new Array();
+      if(!rawList.length)return;
+      const lastP=rawList[rawList.length-1].close;
+      const list=rawList.filter(c=>c.open>0&&c.high>0&&c.low>0&&c.close>0&&c.low>lastP*0.5&&c.high<lastP*2);
       if(!list.length)return;
+
             if(resetScale||!candlesData.length){
         candlesData=list;
         const p=list[list.length-1].close;
