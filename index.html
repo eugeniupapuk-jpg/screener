@@ -655,34 +655,7 @@
       }
     });
 
-    function updateHud(){
-      const hud=document.getElementById('chart-hud');
-      if(!hud)return;
-      const it=items.find(x=>x.symbol===cur);
-      if(!it){hud.style.display='none';return;}
-      hud.style.display='flex';
-
-      const now=Math.floor(Date.now()/1000);
-      const step8h=28800;
-      const remF=step8h-(now%step8h);
-      const fh=String(Math.floor(remF/3600)).padStart(2,'0');
-      const fm=String(Math.floor((remF%3600)/60)).padStart(2,'0');
-
-      const pct=Number(it.pct24h||0);
-      const pCol=pct>=0?'#089981':'#f23645';
-      const fr=Number(it.funding||0);
-      const fCol=fr>=0?'#089981':'#f23645';
-      const natr=it.natr!==undefined?Number(it.natr).toFixed(2)+'%':'—';
-      const vIdx=Number(it.vol_idx_1m||0).toFixed(1)+'x';
-
-      hud.innerHTML=`
-        <div><div style="color:#848e9c;font-size:10px">Объём 24ч</div><div style="font-weight:700;color:#fff">${fmt(it.turnover24h||0)}</div></div>
-       document.addEventListener('click',e=>{
-      const dd=document.getElementById('symDd');
-      if(dd&&dd.classList.contains('open')&&!e.target.closest('.sym-wrap')){
-        dd.classList.remove('open');
-      }
-    });
+   
 
     function updateHud(){
       const hud=document.getElementById('chart-hud');
