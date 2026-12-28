@@ -152,8 +152,9 @@
         if (!candlesData.length) return res;
         const lastClose = candlesData[candlesData.length - 1].close;
         if (res && res.priceRange) {
-          const minAllowed = lastClose * 0.7;
-          const maxAllowed = lastClose * 1.3;
+          const minAllowed = lastClose * 0.3;
+          const maxAllowed = lastClose * 3.0;
+
           res.priceRange.minValue = Math.max(minAllowed, res.priceRange.minValue);
           res.priceRange.maxValue = Math.min(maxAllowed, res.priceRange.maxValue);
           if (res.priceRange.minValue >= res.priceRange.maxValue) {
@@ -455,10 +456,11 @@
       if(!closes.length)return;
       const medP=closes[Math.floor(closes.length/2)];
 
-      const list=rawList.filter(c=>
+        const list=rawList.filter(c=>
         c.open>0 && c.high>0 && c.low>0 && c.close>0 &&
-        c.low>=medP*0.5 && c.high<=medP*1.5
+        c.low>=medP*0.05 && c.high<=medP*20
       );
+
       if(!list.length)return;
 
       if(resetScale||!candlesData.length){
