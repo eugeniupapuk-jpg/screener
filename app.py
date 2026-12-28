@@ -350,25 +350,6 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
             f"{BYBIT_REST}/v5/market/kline",
             params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": 1000},
         )
-@app.get("/api/klines")
-async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(1000)):
-    raw_sym = symbol.replace(":BY", "")
-    if interval in ("15s", "30s"):
-        sec = 15 if interval == "15s" else 30
-        need_start = raw_sym not in trade_watchers
-        trade_watchers[raw_sym] = time.time()
-        if need_start:
-            asyncio.create_task(trade_stream_worker(raw_sym))
-            await asyncio.sleep(0.6)
-        bars_dict = sec_candles.get(raw_sym, {}).get(sec, {})
-        candles = [bars_dict[k] for k in sorted(bars_dict.keys())]
-        return JSONResponse({"symbol": symbol, "candles": candles})
-
-    async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
-        resp = await client.get(
-            f"{BYBIT_REST}/v5/market/kline",
-            params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": 1000},
-        )
         raw = resp.json().get("result", {}).get("list", [])
         candles = [
             {
@@ -386,3 +367,4 @@ async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8005)
+
