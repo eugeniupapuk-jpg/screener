@@ -414,7 +414,7 @@
     }
 
 
-       function drawD(){
+          function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
       const it=items.find(x=>x.symbol===cur);if(!it)return;
       const mf=Number(document.getElementById('minW').value)||100000;
@@ -422,23 +422,25 @@
       const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5);
       const bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
 
-      // Отбираем плотности для графика: в пределах фильтра Дист, сортируем от ближайших к цене
-      const chartAsks=asks.filter(a=>(a.dist||0)<=md).sort((a,b)=>a.price-b.price);
-      const chartBids=bids.filter(b=>(b.dist||0)<=md).sort((a,b)=>b.price-a.price);
-
       const usedY=[];
-            const canPlaceLabel=price=>{
+      if(it.price){
+        const curY=cs.priceToCoordinate(it.price);
+        if(curY!==null)usedY.push(curY);
+      }
+
+      const canPlaceLabel=price=>{
         const y=cs.priceToCoordinate(price);
         if(y===null)return false;
-        if(usedY.some(uy=>Math.abs(uy-y)<22))return false;
+        if(usedY.some(uy=>Math.abs(uy-y)<28))return false;
         usedY.push(y);
         return true;
       };
 
-      // Резервируем координату текущей цены, чтобы плашки не перекрывали её
-      if(it.price)canPlaceLabel(it.price);
+      // Сортируем от самых крупных по объёму, чтобы приоритет плашки всегда получала сильнейшая плотность
+      const chartAsks=asks.filter(a=>(a.dist||0)<=md).sort((a,b)=>b.usd-a.usd).slice(0,6);
+      const chartBids=bids.filter(b=>(b.dist||0)<=md).sort((a,b)=>b.usd-a.usd).slice(0,6);
 
-      chartAsks.slice(0,6).forEach(a=>{
+      chartAsks.forEach(a=>{
         const big=a.usd>=mf||(a.life||0)>=180;
         const showLabel=canPlaceLabel(a.price);
         wl.push(cs.createPriceLine({
@@ -451,7 +453,7 @@
         }));
       });
 
-      chartBids.slice(0,6).forEach(b=>{
+      chartBids.forEach(b=>{
         const big=b.usd>=mf||(b.life||0)>=180;
         const showLabel=canPlaceLabel(b.price);
         wl.push(cs.createPriceLine({
