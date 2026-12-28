@@ -98,10 +98,13 @@ def calc_metrics(key: str, price: float) -> Dict[str, float]:
     cs = list(dq)
     v1 = cs[-1]["turnover"]
     v5 = sum(x["turnover"] for x in cs[-5:])
-    avg = sum(x["turnover"] for x in cs) / len(cs)
-    vi1 = round(v1 / avg, 2) if avg > 0 else 0.0
-    vi5 = round((v5 / min(5, len(cs))) / avg, 2) if avg > 0 else 0.0
-    trs = [
+      vols = sorted(x["turnover"] for x in cs)
+    base_vol = vols[len(vols) // 2]
+    if base_vol <= 0:
+        base_vol = sum(vols) / len(vols)
+    vi1 = round(v1 / base_vol, 2) if base_vol > 0 else 0.0
+    vi5 = round((v5 / min(5, len(cs))) / base_vol, 2) if base_vol > 0 else 0.0
+
         max(
             cs[i]["high"] - cs[i]["low"],
             abs(cs[i]["high"] - cs[i - 1]["close"]),
