@@ -9,7 +9,17 @@
     *{box-sizing:border-box;margin:0;padding:0}
     body{background:#14141D;color:#d1d4dc;font-family:sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
     .top{height:46px;background:#191A26;border-bottom:1px solid #282A3A;display:flex;align-items:center;padding:0 10px;gap:6px;font-size:12px}
-    .sym{font-size:15px;font-weight:700;color:#fff;min-width:110px}
+    .sym-wrap{position:relative;display:flex;align-items:center}
+    .sym{font-size:15px;font-weight:700;color:#fff;min-width:118px;cursor:pointer;padding:4px 7px;border-radius:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;user-select:none;transition:background .12s}
+    .sym:hover{background:#222436}
+    .sym::after{content:'▾';font-size:11px;color:#848e9c}
+    .sym-dd{display:none;position:absolute;top:36px;left:0;width:230px;max-height:380px;background:#191A26;border:1px solid #2F3248;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:100;flex-direction:column;overflow:hidden}
+    .sym-dd.open{display:flex}
+    .sym-search{width:100%;background:#12131C;border:none;border-bottom:1px solid #282A3A;color:#fff;padding:8px 10px;font-size:12px;outline:none}
+    .sym-list{flex:1;overflow-y:auto}
+    .sym-item{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #1F2130}
+    .sym-item:hover,.sym-item.active{background:#222436}
+    .sym-item.active{border-left:3px solid #2962ff;font-weight:700}
     .btn{background:#222436;border:1px solid #2F3248;color:#d1d4dc;padding:5px 8px;border-radius:4px;cursor:pointer;font-weight:600}
     .btn.active{background:#2962ff;color:#fff;border-color:#2962ff}
     .btn-snd.active{background:#ff9800;color:#000;border-color:#ff9800}
@@ -51,7 +61,13 @@
 </head>
 <body>
   <div class="top">
-    <div class="sym" id="sym">BTCUSDT:BY</div>
+    <div class="sym-wrap">
+      <div class="sym" id="sym" onclick="togSymMenu(event)" title="Выбрать монету из списка">BTCUSDT:BY</div>
+      <div class="sym-dd" id="symDd">
+        <input class="sym-search" id="symSearch" placeholder="Поиск монеты (BTC, SOL...)" oninput="renderSymMenu()" onclick="event.stopPropagation()">
+        <div class="sym-list" id="symList"></div>
+      </div>
+    </div>
     <select class="tf-sel" id="tfSel" onchange="setTf(this.value)" title="Выбор таймфрейма">
       <option value="15s">15s</option>
       <option value="30s">30s</option>
@@ -98,12 +114,7 @@
     <div class="chart-wrap" id="cwrap">
       <div id="chart"></div>
       <canvas id="draw-cv"></canvas>
-  
-     
-     
-      <div id="candle-timer" style="position:absolute;right:0;top:0;background:#1e222d;color:#d1d4dc;border:1px solid #363a45;font-size:11px;font-weight:700;padding:1px 5px;border-radius:2px;pointer-events:none;z-index:15;display:none;font-variant-numeric:tabular-nums">00:00</div>
-    
-
+      <div id="candle-timer" style="position:absolute;right:1px;top:0;width:54px;text-align:center;background:#1e222d;color:#fff;font-size:11px;font-weight:700;padding:1px 0;border-radius:2px;pointer-events:none;z-index:50;display:none;font-variant-numeric:tabular-nums">00:00</div>
     </div>
     <div class="dens">
       <div class="dh"><div style="display:flex;justify-content:space-between"><span>Плотности</span><span id="pt">50/50</span></div><div class="pbar"><div class="pbid" id="pb" style="width:50%"></div></div></div>
@@ -216,6 +227,8 @@
 
     document.addEventListener('keydown',e=>{
       if(e.key==='Escape'){
+        const dd=document.getElementById('symDd');
+        if(dd&&dd.classList.contains('open')){dd.classList.remove('open');return;}
         if(tool!=='cursor'||draft||rulerBox){setTool('cursor');rulerBox=null;renderCanvas();}
         else if(fs){togFS();}
       }
@@ -560,6 +573,52 @@
 
     cb.addEventListener('wheel',()=>requestAnimationFrame(renderCanvas),{passive:true});
     cb.addEventListener('pointermove',e=>{if(e.buttons)requestAnimationFrame(renderCanvas);});
+
+    window.togSymMenu=e=>{
+      if(e)e.stopPropagation();
+      const dd=document.getElementById('symDd');
+      if(!dd)return;
+      const open=!dd.classList.contains('open');
+      dd.classList.toggle('open',open);
+      if(open){
+        const inp=document.getElementById('symSearch');
+        if(inp){inp.value='';setTimeout(()=>inp.focus(),10);}
+        renderSymMenu();
+      }
+    };
+
+    function renderSymMenu(){
+      const listEl=document.getElementById('symList');
+      if(!listEl)return;
+      const q=(document.getElementById('symSearch')?.value||'').trim().toUpperCase();
+      const sorted=[...items]
+        .filter(x=>!q||x.symbol.includes(q))
+        .sort((a,b)=>(b.turnover24h||0)-(a.turnover24h||0));
+      listEl.innerHTML='';
+      sorted.forEach(x=>{
+        const row=document.createElement('div');
+        row.className='sym-item'+(x.symbol===cur?' active':'');
+        const pct=Number(x.pct24h||0);
+        const col=pct>=0?'#089981':'#f23645';
+        row.innerHTML=`<span>${x.symbol}</span><span style="color:${col};font-size:11px">${pct>=0?'+':''}${pct}%</span>`;
+        row.onclick=e=>{
+          e.stopPropagation();
+          cur=x.symbol;
+          document.getElementById('symDd').classList.remove('open');
+          ren();
+          loadC(true);
+        };
+        listEl.appendChild(row);
+      });
+    }
+
+    document.addEventListener('click',e=>{
+      const dd=document.getElementById('symDd');
+      if(dd&&dd.classList.contains('open')&&!e.target.closest('.sym-wrap')){
+        dd.classList.remove('open');
+      }
+    });
+
     function getTfSec(t){
       if(t==='15s')return 15;
       if(t==='30s')return 30;
@@ -601,8 +660,8 @@
       el.style.display='block';
     }
     setInterval(updateCandleTimer,250);
+
     loadC(true);poll();setInterval(poll,1600);setInterval(()=>loadC(false),2000);
- 
   </script>
 </body>
 </html>
