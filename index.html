@@ -524,7 +524,7 @@
         d.onclick=()=>onWallClick(b.price);
         dl.appendChild(d);
       });
-rice+' | '+fmt(b.usd)+' ('+b.dist+'%) · '+fmtL(b.life||0);dl.appendChild(d)});
+
     }
 
     function passF(x){const mw=Number(document.getElementById('minW').value)||0,md=Number(document.getElementById('maxD').value)||999,me=Number(document.getElementById('minE').value)||0,ml=Number(document.getElementById('minL').value)||0,q=document.getElementById('q').value.trim().toUpperCase();if((x.wall_usd||0)<mw||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;if(q&&!x.symbol.includes(q))return false;if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;return true}
