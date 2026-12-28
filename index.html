@@ -32,7 +32,7 @@
     .pbid{background:#089981;height:100%}
     .dlist{flex:1;overflow-y:auto}
     .drow{display:flex;justify-content:space-between;padding:4px 8px;border-bottom:1px solid #202232;white-space:nowrap;cursor:pointer;transition:background .12s}
-.drow:hover{background:#222436}
+    .drow:hover{background:#222436}
     .ask{color:#f23645}.bid{color:#089981}
     .mid{background:#222436;text-align:center;padding:5px;font-weight:700;border-top:1px solid #2962ff;border-bottom:1px solid #2962ff}
     .side{width:540px;background:#191A26;border-left:1px solid #282A3A;display:flex;flex-direction:column}
@@ -70,6 +70,7 @@
     </select>
     <button class="btn" id="m1" onclick="setM('inplay',this)">В игре</button>
     <button class="btn" id="m2" onclick="setM('spike',this)">VolIdx</button>
+    <button class="btn" id="m4" onclick="setM('old',this)" title="Плотности со временем жизни от 30 минут">⏳ Долгие</button>
     <button class="btn active" id="m3" onclick="setM('all',this)">Все</button>
     <button class="btn" id="bm" onclick="togMap()">Карта плотностей</button>
     <button class="btn active" id="bvol" onclick="togVol()" title="Показать/скрыть объёмы">Объём</button>
@@ -113,8 +114,8 @@
     </div>
   </div>
   <script>
-    let cur=localStorage.getItem('tv_cur')||'BTCUSDT:BY',tf=localStorage.getItem('tv_tf')||'5',items=new Array(),sk='wall_usd',sa=false,fm='all',wl=new Array(),mo=false,snd=false,seen=new Set(),actx=null;
-    let candlesData=new Array(),tool='cursor',drawings={},draft=null,rulerBox=null,hoverPt=null,fs=false,showVol=true,chartWalls=new Array();
+    let cur=localStorage.getItem('tv_cur')||'BTCUSDT:BY',tf=localStorage.getItem('tv_tf')||'5',items=[],sk='wall_usd',sa=false,fm='all',wl=[],mo=false,snd=false,seen=new Set(),actx=null;
+    let candlesData=[],tool='cursor',drawings={},draft=null,rulerBox=null,hoverPt=null,fs=false,showVol=true,chartWalls=[];
     const cb=document.getElementById('chart'),cv=document.getElementById('draw-cv'),ctx=cv.getContext('2d');
     const ch=LightweightCharts.createChart(cb,{
       layout:{backgroundColor:'#14141D',textColor:'#d1d4dc'},
@@ -216,14 +217,14 @@
 
     try{drawings=JSON.parse(localStorage.getItem('tv_drawings')||'{}');}catch(e){drawings={};}
     function saveDraws(){try{localStorage.setItem('tv_drawings',JSON.stringify(drawings));}catch(e){}}
-    function getDrawList(){if(!drawings[cur])drawings[cur]=new Array();return drawings[cur];}
+    function getDrawList(){if(!drawings[cur])drawings[cur]=[];return drawings[cur];}
     window.undoDraw=()=>{const l=getDrawList();if(l.length){l.pop();saveDraws();syncUserLines();renderCanvas();}};
-    window.clearDraw=()=>{drawings[cur]=new Array();draft=null;rulerBox=null;saveDraws();syncUserLines();renderCanvas();};
+    window.clearDraw=()=>{drawings[cur]=[];draft=null;rulerBox=null;saveDraws();syncUserLines();renderCanvas();};
 
-    let userPriceLines=new Array();
+    let userPriceLines=[];
     function syncUserLines(){
       userPriceLines.forEach(l=>cs.removePriceLine(l));
-      userPriceLines=new Array();
+      userPriceLines=[];
       getDrawList().filter(d=>d.type==='hline').forEach(d=>{
         userPriceLines.push(cs.createPriceLine({price:d.price,color:'#2962ff',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:'Уровень'}));
       });
@@ -304,10 +305,9 @@
       const d=Math.floor(h/24),rh=h%24;
       return d+'д '+(rh?rh+'ч':'');
     }
-
-       function renderCanvas(){
+    function renderCanvas(){
       ctx.clearRect(0,0,cv.width,cv.height);
-           const rightAxisW=ch.priceScale('right').width()||55;
+      const rightAxisW=ch.priceScale('right').width()||55;
       const plotW=cv.width-rightAxisW;
       const usedY=[];
 
@@ -346,7 +346,6 @@
           ctx.restore();
         });
 
-        
       const list=getDrawList().filter(d=>d.type==='trend');
       if(draft&&draft.type==='trend')list.push(draft);
       list.forEach(tr=>{
@@ -360,6 +359,7 @@
         [a,b].forEach(p=>{ctx.fillStyle='#14141D';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();ctx.stroke();});
         ctx.restore();
       });
+
       if(rulerBox){
         const a=ptToXY(rulerBox.p1),b=ptToXY(rulerBox.p2);
         if(a&&b){
@@ -382,10 +382,8 @@
       }
     }
 
-
-    
     const fmt=v=>v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+v;
-    const fmtL=sec=>sec>=3600?Math.floor(sec/3600)+'ч '+Math.floor((sec%3600)/60)+'м':sec>=60?Math.floor(sec/60)+'м '+(sec%60)+'с':sec+'с';
+    const fmtL=sec=>sec>=3600?'⏳ '+Math.floor(sec/3600)+'ч '+Math.floor((sec%3600)/60)+'м':sec>=60?Math.floor(sec/60)+'м '+(sec%60)+'с':sec+'с';
     function beep(isBid){if(!snd)return;try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=isBid?880:580;g.gain.setValueAtTime(0.12,actx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.25);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+0.25)}catch(e){}}
     window.togSnd=()=>{snd=!snd;const b=document.getElementById('bsnd');b.classList.toggle('active',snd);b.textContent=snd?'Звук: ВКЛ':'Звук: ВЫКЛ';if(snd)beep(true)};
 
@@ -395,7 +393,7 @@
       localStorage.setItem('tv_tf',tf);
       const r=await fetch('/api/klines?symbol='+cur+'&interval='+tf+'&limit=1000');
       const d=await r.json();
-      const rawList=d.candles||new Array();
+      const rawList=d.candles||[];
       if(!rawList.length)return;
 
       const closes=rawList.map(c=>Number(c.close)).filter(v=>v>0).sort((a,b)=>a-b);
@@ -410,7 +408,7 @@
 
       if(resetScale||!candlesData.length){
         wl.forEach(l=>cs.removePriceLine(l));
-        wl=new Array();
+        wl=[];
         candlesData=list;
         const p=list[list.length-1].close;
         const prec=p<0.01?6:p<1?4:p<100?3:2;
@@ -449,20 +447,17 @@
         drawD();
       });
     }
-
-        function drawD(){
-      wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
-      chartWalls=new Array();
+    function drawD(){
+      wl.forEach(l=>cs.removePriceLine(l));wl=[];
+      chartWalls=[];
       const it=items.find(x=>x.symbol===cur);if(!it)return;
       const mf=Number(document.getElementById('minW').value)||100000;
       const md=Number(document.getElementById('maxD').value)||2.5;
       const ml=Number(document.getElementById('minL').value)||0;
 
-      // В правый стакан выводим все заметные заявки (от 50% фильтра)
-      const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5);
-      const bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
+      const asks=(it.asks_top||[]).filter(a=>a.usd>=mf*0.5);
+      const bids=(it.bids_top||[]).filter(b=>b.usd>=mf*0.5);
 
-      // На график выводим ТОЛЬКО реальные крупные плотности по фильтрам Wall, Дист и Жизнь (топ-3 сверху и топ-3 снизу)
       asks
         .filter(a=>a.usd>=mf && (a.dist||0)<=md && (a.life||0)>=ml)
         .sort((a,b)=>b.usd-a.usd)
@@ -481,19 +476,24 @@
 
       renderCanvas();
 
-      const bp=it.bid_pressure||50;document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);document.getElementById('pb').style.width=bp+'%';
-           const onWallClick=price=>{
+      const bp=it.bid_pressure||50;
+      document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);
+      document.getElementById('pb').style.width=bp+'%';
+
+      const onWallClick=price=>{
         if(navigator.clipboard&&navigator.clipboard.writeText){
           navigator.clipboard.writeText(String(price)).catch(()=>{});
         }
         const list=getDrawList();
-        const idx=list.findIndex(d=>d.type==='hline'&&Math.abs(d.price-price)<1e-12);
+        const sameIdx=list.findIndex(d=>d.type==='hline'&&d.fromBook&&Math.abs(d.price-price)<1e-12);
+        for(let i=list.length-1;i>=0;i--){
+          if(list[i].type==='hline'&&list[i].fromBook)list.splice(i,1);
+        }
         let actionTxt='';
-        if(idx>=0){
-          list.splice(idx,1);
+        if(sameIdx>=0){
           actionTxt='Уровень снят · Цена: '+price;
         }else{
-          list.push({type:'hline',price});
+          list.push({type:'hline',price,fromBook:true});
           actionTxt='Скопировано и отмечено: '+price;
         }
         saveDraws();
@@ -524,20 +524,28 @@
         d.onclick=()=>onWallClick(b.price);
         dl.appendChild(d);
       });
-
     }
 
-    function passF(x){const mw=Number(document.getElementById('minW').value)||0,md=Number(document.getElementById('maxD').value)||999,me=Number(document.getElementById('minE').value)||0,ml=Number(document.getElementById('minL').value)||0,q=document.getElementById('q').value.trim().toUpperCase();if((x.wall_usd||0)<mw||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;if(q&&!x.symbol.includes(q))return false;if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;return true}
+    function passF(x){
+      const mw=Number(document.getElementById('minW').value)||0,md=Number(document.getElementById('maxD').value)||999,me=Number(document.getElementById('minE').value)||0,ml=Number(document.getElementById('minL').value)||0,q=document.getElementById('q').value.trim().toUpperCase();
+      if((x.wall_usd||0)<mw||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;
+      if(q&&!x.symbol.includes(q))return false;
+      if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;
+      if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;
+      if(fm==='old')return (x.wall_life||0)>=1800;
+      return true;
+    }
+
     function checkAlerts(list){list.forEach(x=>{if((x.wall_dist||99)<=0.2){const k=x.symbol+'_'+x.wall_side+'_'+x.wall_price;if(!seen.has(k)){seen.add(k);document.getElementById('alrt').textContent='Сигнал: '+x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd)+' ('+x.wall_dist+'%)';beep(x.wall_side==='BID')}}})}
     function drawM(){const hv=document.getElementById('hm');if(!mo){hv.style.display='none';return}hv.style.display='flex';hv.innerHTML='';const srtI=items.filter(passF).sort((a,b)=>(b.wall_usd||0)-(a.wall_usd||0)),mx=Math.max(...srtI.map(x=>x.wall_usd||1),1);srtI.forEach(x=>{const r=Math.sqrt((x.wall_usd||0)/mx),t=document.createElement('div');t.className='tile';t.style.width=Math.round(115+r*145)+'px';t.style.height=Math.round(62+r*52)+'px';const isB=x.wall_side==='BID',hot=(x.wall_dist||99)<=0.2;t.style.background=isB?(hot?'#00897b':'#134e47'):(hot?'#c62828':'#5c1f28');const topD=document.createElement('div');topD.style.fontWeight='700';topD.textContent=x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd||0);const subD=document.createElement('div');subD.style.fontSize='10px';subD.textContent='Разъед: '+(x.eat_min||0)+'м | Дист: '+x.wall_dist+'% | '+fmtL(x.wall_life||0);t.append(topD,subD);t.onclick=()=>{cur=x.symbol;mo=false;document.getElementById('bm').classList.remove('active');hv.style.display='none';ren();loadC(true)};hv.appendChild(t)})}
     window.togMap=()=>{mo=!mo;document.getElementById('bm').classList.toggle('active',mo);drawM()};
     function getL(){return items.filter(passF).sort((a,b)=>{const A=a[sk]||0,B=b[sk]||0;return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A)})}
     function ren(){const l=getL();checkAlerts(l);document.getElementById('st').textContent='Найдено: '+l.length+' из '+items.length;const tb=document.getElementById('tb');tb.innerHTML='';l.forEach(x=>{const tr=document.createElement('tr');if(x.symbol===cur)tr.className='sel';if((x.wall_dist||99)<=0.2)tr.classList.add('hot');Array.of(x.symbol.replace('USDT',''),x.pct24h+'%',(x.vol_idx_1m||0).toFixed(1)+'x',x.wall_side+' '+fmt(x.wall_usd),(x.eat_min||0)+'м',x.wall_dist+'%',fmtL(x.wall_life||0)).forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td)});tr.onclick=()=>{cur=x.symbol;ren();loadC(true)};tb.appendChild(tr)})}
-    async function poll(){try{const r=await fetch('/api/screener'),d=await r.json();items=d.items||new Array();ren();drawD();if(mo)drawM()}catch(e){}}
+    async function poll(){try{const r=await fetch('/api/screener'),d=await r.json();items=d.items||[];ren();drawD();if(mo)drawM()}catch(e){}}
     window.setTf=t=>{tf=t;const s=document.getElementById('tfSel');if(s)s.value=t;loadC(true);};
-    window.setM=(m,b)=>{fm=m;Array.of('m1','m2','m3').forEach(i=>document.getElementById(i).classList.remove('active'));b.classList.add('active');if(m==='spike'){sk='vol_idx_1m';sa=false}ren()};
+    window.setM=(m,b)=>{fm=m;['m1','m2','m3','m4'].forEach(i=>document.getElementById(i).classList.remove('active'));b.classList.add('active');if(m==='spike'){sk='vol_idx_1m';sa=false}if(m==='old'){sk='wall_life';sa=false}ren()};
     window.srt=k=>{if(sk===k)sa=!sa;else{sk=k;sa=false}ren()};
-    Array.of('minW','maxD','minE','minL','q').forEach(i=>document.getElementById(i).oninput=()=>{ren();drawD();if(mo)drawM()});
+    ['minW','maxD','minE','minL','q'].forEach(i=>document.getElementById(i).oninput=()=>{ren();drawD();if(mo)drawM()});
     const btnFS=document.getElementById('bfs');
     if(btnFS){btnFS.onclick=null;btnFS.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();togFS();});}
     document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А')togFS();});
