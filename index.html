@@ -115,6 +115,7 @@
       <div id="chart"></div>
       <canvas id="draw-cv"></canvas>
       <div id="candle-timer" style="position:absolute;right:1px;top:0;width:54px;text-align:center;background:#1e222d;color:#fff;font-size:11px;font-weight:700;padding:1px 0;border-radius:2px;pointer-events:none;z-index:50;display:none;font-variant-numeric:tabular-nums">00:00</div>
+      <div id="chart-hud" style="position:absolute;left:10px;top:8px;display:flex;gap:14px;background:rgba(20,20,29,0.78);backdrop-filter:blur(4px);border:1px solid rgba(47,50,72,0.7);padding:5px 10px;border-radius:5px;pointer-events:none;z-index:12;font-size:11px"></div>
     </div>
     <div class="dens">
       <div class="dh"><div style="display:flex;justify-content:space-between"><span>Плотности</span><span id="pt">50/50</span></div><div class="pbar"><div class="pbid" id="pb" style="width:50%"></div></div></div>
@@ -328,8 +329,42 @@
       ctx.clearRect(0,0,cv.width,cv.height);
       const rightAxisW=ch.priceScale('right').width()||55;
       const plotW=cv.width-rightAxisW;
-      const usedY=[];
 
+      if(candlesData.length){
+        const cut24=candlesData[candlesData.length-1].time-86400;
+        let hi24=-Infinity,lo24=Infinity;
+        for(let i=candlesData.length-1;i>=0;i--){
+          if(candlesData[i].time<cut24)break;
+          if(candlesData[i].high>hi24)hi24=candlesData[i].high;
+          if(candlesData[i].low<lo24)lo24=candlesData[i].low;
+        }
+        if(hi24>0&&lo24<Infinity&&hi24>lo24){
+          [
+            {price:hi24,label:'Макс. 24ч '+hi24},
+            {price:lo24,label:'Мин. 24ч '+lo24}
+          ].forEach(lv=>{
+            const y=cs.priceToCoordinate(lv.price);
+            if(y===null||y<6||y>cv.height-6)return;
+            ctx.save();
+            ctx.strokeStyle='rgba(41,98,255,0.65)';
+            ctx.lineWidth=1;
+            ctx.setLineDash([4,4]);
+            ctx.beginPath();
+            ctx.moveTo(0,Math.round(y)+0.5);
+            ctx.lineTo(plotW,Math.round(y)+0.5);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font='600 10px sans-serif';
+            ctx.fillStyle='#5b8def';
+            ctx.textAlign='right';
+            ctx.textBaseline='bottom';
+            ctx.fillText(lv.label,plotW-6,Math.round(y)-2);
+            ctx.restore();
+          });
+        }
+      }
+
+      const usedY=[];
       chartWalls
         .map(w=>({...w,y:cs.priceToCoordinate(w.price)}))
         .filter(w=>w.y!==null&&w.y>=10&&w.y<=cv.height-10)
@@ -619,6 +654,57 @@
       }
     });
 
+    function updateHud(){
+      const hud=document.getElementById('chart-hud');
+      if(!hud)return;
+      const it=items.find(x=>x.symbol===cur);
+      if(!it){hud.style.display='none';return;}
+      hud.style.display='flex';
+
+      const now=Math.floor(Date.now()/1000);
+      const step8h=28800;
+      const remF=step8h-(now%step8h);
+      const fh=String(Math.floor(remF/3600)).padStart(2,'0');
+      const fm=String(Math.floor((remF%3600)/60)).padStart(2,'0');
+
+      const pct=Number(it.pct24h||0);
+      const pCol=pct>=0?'#089981':'#f23645';
+      const fr=Number(it.funding||0);
+      const fCol=fr>=0?'#089981':'#f23645';
+      const natr=it.natr!==undefined?Number(it.natr).toFixed(2)+'%':'—';
+      const vIdx=Number(it.vol_idx_1m||0).toFixed(1)+'x';
+
+      hud.innerHTML=`
+        <div><div style="color:#848e9c;font-size:10px">Объём 24ч</div><div style="font-weight:700;color:#fff">${fmt(it.turnover24h||0)}</div></div>
+    function updateHud(){
+      const hud=document.getElementById('chart-hud');
+      if(!hud)return;
+      const it=items.find(x=>x.symbol===cur);
+      if(!it){hud.style.display='none';return;}
+      hud.style.display='flex';
+
+      const now=Math.floor(Date.now()/1000);
+      const step8h=28800;
+      const remF=step8h-(now%step8h);
+      const fh=String(Math.floor(remF/3600)).padStart(2,'0');
+      const fm=String(Math.floor((remF%3600)/60)).padStart(2,'0');
+
+      const pct=Number(it.pct24h||0);
+      const pCol=pct>=0?'#089981':'#f23645';
+      const fr=Number(it.funding||0);
+      const fCol=fr>=0?'#089981':'#f23645';
+      const natr=it.natr!==undefined?Number(it.natr).toFixed(2)+'%':'—';
+      const vIdx=Number(it.vol_idx_1m||0).toFixed(1)+'x';
+
+      hud.innerHTML=
+        '<div><div style="color:#848e9c;font-size:10px">Объём 24ч</div><div style="font-weight:700;color:#fff">'+fmt(it.turnover24h||0)+'</div></div>'+
+        '<div><div style="color:#848e9c;font-size:10px">Цена 24ч</div><div style="font-weight:700;color:'+pCol+'">'+(pct>=0?'+':'')+pct+'%</div></div>'+
+        '<div><div style="color:#848e9c;font-size:10px">NATR</div><div style="font-weight:700;color:#fff">'+natr+'</div></div>'+
+        '<div><div style="color:#848e9c;font-size:10px">VolIdx</div><div style="font-weight:700;color:#fff">'+vIdx+'</div></div>'+
+        '<div><div style="color:#848e9c;font-size:10px">Фандинг '+fh+':'+fm+'</div><div style="font-weight:700;color:'+fCol+'">'+(fr>=0?'+':'')+fr+'%</div></div>';
+    }
+    setInterval(updateHud,1000);
+
     function getTfSec(t){
       if(t==='15s')return 15;
       if(t==='30s')return 30;
@@ -648,9 +734,9 @@
       const pad=n=>String(n).padStart(2,'0');
 
       let txt='';
-      if(d>0)txt=`${d}д ${pad(h)}:${pad(m)}`;
-      else if(h>0)txt=`${pad(h)}:${pad(m)}:${pad(s)}`;
-      else txt=`${pad(m)}:${pad(s)}`;
+      if(d>0)txt=d+'д '+pad(h)+':'+pad(m);
+      else if(h>0)txt=pad(h)+':'+pad(m)+':'+pad(s);
+      else txt=pad(m)+':'+pad(s);
 
       el.textContent=txt;
       el.style.top=Math.round(y+10)+'px';
