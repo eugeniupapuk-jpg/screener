@@ -329,7 +329,10 @@ async def trade_stream_worker(raw_sym: str):
                     for ts_key in [x for x in sym_store[sec].keys() if x >= cut]:
                         sym_store[sec].pop(ts_key, None)
             for t in reversed(trades):
-                add_trade_to_sec(raw_sym, int(t["time"]), float(t["price"]), float(t["size"]))
+               def add_trade_to_sec(raw_sym: str, ts_ms: int, price: float, qty: float):
+    if price <= 0:
+        return
+
     except Exception as e:
         print(f"[Trades init {raw_sym}] error:", e)
 
