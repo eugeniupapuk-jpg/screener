@@ -415,66 +415,40 @@
     }
 
 
-              let canvasWalls = [];
+                 let chartWalls = [];
 
     function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
-      canvasWalls = [];
+      chartWalls = [];
       const it=items.find(x=>x.symbol===cur);if(!it)return;
       const mf=Number(document.getElementById('minW').value)||100000;
       const md=Number(document.getElementById('maxD').value)||2.5;
       const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5);
       const bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
 
-      const usedY=[];
-      if(it.price){
-        const curY=cs.priceToCoordinate(it.price);
-        if(curY!==null)usedY.push(curY);
-      }
-
-      const canPlaceLabel=price=>{
-        const y=cs.priceToCoordinate(price);
-        if(y===null)return false;
-        if(usedY.some(uy=>Math.abs(uy-y)<28))return false;
-        usedY.push(y);
-        return true;
-      };
-
-      const chartAsks=asks.filter(a=>(a.dist||0)<=md).sort((a,b)=>b.usd-a.usd);
-      const chartBids=bids.filter(b=>(b.dist||0)<=md).sort((a,b)=>b.usd-a.usd);
-
-      chartAsks.forEach(a=>{
-        const big=a.usd>=mf||(a.life||0)>=180;
-        const col=big?'#ff1744':'#f23645';
-        if(canPlaceLabel(a.price)){
-          wl.push(cs.createPriceLine({
-            price:a.price,
-            color:col,
-            lineWidth:big?2:1,
-            lineStyle:big?0:2,
-            axisLabelVisible:true,
-            title:'ASK '+fmt(a.usd)+' · '+fmtL(a.life||0)
-          }));
-        }else{
-          canvasWalls.push({price:a.price,color:col,big});
-        }
+      asks.filter(a=>(a.dist||0)<=md).forEach(a=>{
+        chartWalls.push({side:'ASK',price:a.price,usd:a.usd,life:a.life||0,big:a.usd>=mf||(a.life||0)>=180});
+      });
+      bids.filter(b=>(b.dist||0)<=md).forEach(b=>{
+        chartWalls.push({side:'BID',price:b.price,usd:b.usd,life:b.life||0,big:b.usd>=mf||(b.life||0)>=180});
       });
 
-      chartBids.forEach(b=>{
-        const big=b.usd>=mf||(b.life||0)>=180;
-        const col=big?'#00e676':'#089981';
-        if(canPlaceLabel(b.price)){
-          wl.push(cs.createPriceLine({
-            price:b.price,
-            color:col,
-            lineWidth:big?2:1,
-            lineStyle:big?0:2,
-            axisLabelVisible:true,
-            title:'BID '+fmt(b.usd)+' · '+fmtL(b.life||0)
-          }));
-        }else{
-          canvasWalls.push({price:b.price,color:col,big});
-        }
+         let chartWalls = [];
+
+    function drawD(){
+      wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
+      chartWalls = [];
+      const it=items.find(x=>x.symbol===cur);if(!it)return;
+      const mf=Number(document.getElementById('minW').value)||100000;
+      const md=Number(document.getElementById('maxD').value)||2.5;
+      const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5);
+      const bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
+
+      asks.filter(a=>(a.dist||0)<=md).forEach(a=>{
+        chartWalls.push({side:'ASK',price:a.price,usd:a.usd,life:a.life||0,big:a.usd>=mf||(a.life||0)>=180});
+      });
+      bids.filter(b=>(b.dist||0)<=md).forEach(b=>{
+        chartWalls.push({side:'BID',price:b.price,usd:b.usd,life:b.life||0,big:b.usd>=mf||(b.life||0)>=180});
       });
 
       renderCanvas();
@@ -486,9 +460,8 @@
       bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>{const d=document.createElement('div');d.className='drow bid';d.textContent=b.price+' | '+fmt(b.usd)+' ('+b.dist+'%) · '+fmtL(b.life||0);dl.appendChild(d)});
     }
 
-
     function passF(x){const mw=Number(document.getElementById('minW').value)||0,md=Number(document.getElementById('maxD').value)||999,me=Number(document.getElementById('minE').value)||0,ml=Number(document.getElementById('minL').value)||0,q=document.getElementById('q').value.trim().toUpperCase();if((x.wall_usd||0)<mw||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;if(q&&!x.symbol.includes(q))return false;if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;return true}
-     function checkAlerts(list){list.forEach(x=>{if((x.wall_dist||99)<=0.2){const k=x.symbol+'_'+x.wall_side+'_'+x.wall_price;if(!seen.has(k)){seen.add(k);document.getElementById('alrt').textContent='Сигнал: '+x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd)+' ('+x.wall_dist+'%)';beep(x.wall_side==='BID')}}})}
+    function checkAlerts(list){list.forEach(x=>{if((x.wall_dist||99)<=0.2){const k=x.symbol+'_'+x.wall_side+'_'+x.wall_price;if(!seen.has(k)){seen.add(k);document.getElementById('alrt').textContent='Сигнал: '+x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd)+' ('+x.wall_dist+'%)';beep(x.wall_side==='BID')}}})}
     function drawM(){const hv=document.getElementById('hm');if(!mo){hv.style.display='none';return}hv.style.display='flex';hv.innerHTML='';const srtI=items.filter(passF).sort((a,b)=>(b.wall_usd||0)-(a.wall_usd||0)),mx=Math.max(...srtI.map(x=>x.wall_usd||1),1);srtI.forEach(x=>{const r=Math.sqrt((x.wall_usd||0)/mx),t=document.createElement('div');t.className='tile';t.style.width=Math.round(115+r*145)+'px';t.style.height=Math.round(62+r*52)+'px';const isB=x.wall_side==='BID',hot=(x.wall_dist||99)<=0.2;t.style.background=isB?(hot?'#00897b':'#134e47'):(hot?'#c62828':'#5c1f28');const topD=document.createElement('div');topD.style.fontWeight='700';topD.textContent=x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd||0);const subD=document.createElement('div');subD.style.fontSize='10px';subD.textContent='Разъед: '+(x.eat_min||0)+'м | Дист: '+x.wall_dist+'% | '+fmtL(x.wall_life||0);t.append(topD,subD);t.onclick=()=>{cur=x.symbol;mo=false;document.getElementById('bm').classList.remove('active');hv.style.display='none';ren();loadC(true)};hv.appendChild(t)})}
     window.togMap=()=>{mo=!mo;document.getElementById('bm').classList.toggle('active',mo);drawM()};
     function getL(){return items.filter(passF).sort((a,b)=>{const A=a[sk]||0,B=b[sk]||0;return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A)})}
@@ -503,17 +476,12 @@
     document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А')togFS();});
     const tfEl=document.getElementById('tfSel');
     if(tfEl)tfEl.value=tf;
-    loadC(true);poll();setInterval(poll,1600);setInterval(()=>loadC(false),2000);
-    let zoomTimer=null;
-    const schedDraw=()=>{
-      renderCanvas();
-      clearTimeout(zoomTimer);
-      zoomTimer=setTimeout(drawD,60);
-    };
-    cb.addEventListener('wheel',schedDraw,{passive:true});
-    cb.addEventListener('pointerup',schedDraw);
-    cb.addEventListener('pointermove',e=>{if(e.buttons)schedDraw();});
 
+    cb.addEventListener('wheel',()=>requestAnimationFrame(renderCanvas),{passive:true});
+    cb.addEventListener('pointermove',e=>{if(e.buttons)requestAnimationFrame(renderCanvas);});
+
+    loadC(true);poll();setInterval(poll,1600);setInterval(()=>loadC(false),2000);
   </script>
 </body>
 </html>
+
