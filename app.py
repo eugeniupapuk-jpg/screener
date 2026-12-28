@@ -329,11 +329,76 @@ async def trade_stream_worker(raw_sym: str):
                     for ts_key in [x for x in sym_store[sec].keys() if x >= cut]:
                         sym_store[sec].pop(ts_key, None)
             for t in reversed(trades):
-              def add_trade_to_sec(raw_sym: str, ts_ms: int, price: float, qty: float):
+             def add_trade_to_sec(raw_sym: str, ts_ms: int, price: float, qty: float):
     if price <= 0:
         return
     ts_sec = ts_ms // 1000
+    usd_vol = price * qty
+    sym_store = sec_candles.setdefault(raw_sym, {15: {}, 30: {}})
+    for sec in (15, 30):
+        bucket = (ts_sec // sec) * sec
+        bars = sym_store[sec]
+        if bucket not in bars:
+            bars[bucket] = {
+                "time": bucket,
+                "open": price,
+                "high": price,
+                "low": price,
+                "close": price,
+                "volume": usd_vol,
+            }
+            if len(bars) > 1000:
+                oldest = min(bars.keys())
+                bars.pop(oldest, None)
+        else:
+            b = bars[bucket]
+            if price > b["high"]:
+                b["high"] = price
+            if price < b["low"]:
+                b["low"] = price
+            b["close"] = price
+            b["volume"] += usd_vol
 
+async def trade_stream_worker(raw_sym: str):
+    try:
+        async with httpx.AsyncClient(timeout=6.0, headers=HEADERS) as client:
+            kr = await client.get(
+                f"{BYBIT_REST}/v5/market/kline",
+                params={"category": "linear", "symbol": raw_sym, "interval": "1", "limit": 240},
+            )
+            k_list = kr.json().get("result", {}).get("list", [])
+            sym_store = sec_candles.setdefault(raw_sym, {15: {}, 30: {}})
+            for k in reversed(k_list):
+                t0 = int(k[0]) // 1000
+                o, h, l, c, vol = float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[6])
+                for sec in (15, 30):
+                    steps = 60 // sec
+                    for s_idx in range(steps):
+                        b_ts = t0 + s_idx * sec
+                        p1 = o + (c - o) * (s_idx / steps)
+                        p2 = o + (c - o) * ((s_idx + 1) / steps)
+                        sym_store[sec][b_ts] = {
+                            "time": b_ts,
+                            "open": p1,
+                            "high": max(p1, p2, h if s_idx == steps // 2 else max(p1, p2)),
+                            "low": min(p1, p2, l if s_idx == steps // 2 else min(p1, p2)),
+                            "close": p2,
+                            "volume": vol / steps,
+                        }
+
+            r = await client.get(
+                f"{BYBIT_REST}/v5/market/recent-trade",
+                params={"category": "linear", "symbol": raw_sym, "limit": 1000},
+            )
+            trades = r.json().get("result", {}).get("list", [])
+            if trades:
+                first_trade_sec = int(trades[-1]["time"]) // 1000
+                for sec in (15, 30):
+                    cut = (first_trade_sec // sec) * sec
+                    for ts_key in [x for x in sym_store[sec].keys() if x >= cut]:
+                        sym_store[sec].pop(ts_key, None)
+            for t in reversed(trades):
+                add_trade_to_sec(raw_sym, int(t["time"]), float(t["price"]), float(t["size"]))
     except Exception as e:
         print(f"[Trades init {raw_sym}] error:", e)
 
