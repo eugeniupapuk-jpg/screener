@@ -328,18 +328,22 @@
       const d=await r.json();
       const list=d.candles||new Array();
       if(!list.length)return;
-      if(resetScale||!candlesData.length){
+            if(resetScale||!candlesData.length){
         candlesData=list;
+        const p=list[list.length-1].close;
+        const prec=p<0.01?6:p<1?4:p<100?3:2;
+        cs.applyOptions({priceFormat:{type:'price',precision:prec,minMove:Number((1/Math.pow(10,prec)).toFixed(prec))}});
         cs.setData(candlesData);
         vs.setData(candlesData.map(c=>({
           time:c.time,
           value:Number(c.volume??c.turnover??0),
           color:c.close>=c.open?'rgba(8,153,129,0.45)':'rgba(242,54,69,0.45)'
         })));
-        ch.priceScale('right').applyOptions({autoScale:true});
+        ch.priceScale('right').applyOptions({autoScale:true,scaleMargins:{top:0.08,bottom:showVol?0.22:0.08}});
         ch.timeScale().scrollToRealTime();
         syncUserLines();
       }else{
+
         const prevLast=candlesData[candlesData.length-1];
         candlesData=list;
         const last=list[list.length-1];
