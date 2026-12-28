@@ -23,6 +23,8 @@ market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
 wall_timers: Dict[str, Dict[str, Dict[str, float]]] = {}
 kline_history: Dict[str, deque] = {}
+sec_candles: Dict[str, Dict[int, Dict[int, Dict[str, float]]]] = {}
+trade_watchers: Dict[str, float] = {}
 
 BAD_PREFIXES = (
     "XAG", "XAU", "CL", "BZ", "NG", "SOXL", "SOXS", "QQQ", "SPY", "IWM", "TLT", "GLD", "SLV",
@@ -88,6 +90,7 @@ def update_1m_candle(key: str, ts: int, high: float, low: float, close: float, t
         dq[-1] = item
     else:
         dq.append(item)
+
 def calc_metrics(key: str, price: float) -> Dict[str, float]:
     dq = kline_history.get(key)
     if not dq or len(dq) < 2 or price <= 0:
@@ -109,7 +112,6 @@ def calc_metrics(key: str, price: float) -> Dict[str, float]:
     atr = sum(trs[-20:]) / len(trs[-20:]) if trs else 0.0
     natr = round((atr / price) * 100 * 10, 2)
     return {"vol_idx_1m": vi1, "vol_idx_5m": vi5, "natr": natr}
-
 def analyze_symbol(key: str):
     st = market_state.get(key)
     book = orderbooks.get(key)
@@ -185,6 +187,7 @@ def analyze_symbol(key: str):
         }
         for x in asks_top[:12]
     ]
+
 async def bybit_worker(chunks: List[str], wid: int):
     topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.200.{s}", f"kline.1.{s}")]
     while True:
@@ -242,7 +245,6 @@ async def bybit_worker(chunks: List[str], wid: int):
             print(f"[Bybit {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
 
-
 async def analyzer_loop():
     while True:
         keys = list(market_state.keys())
@@ -260,6 +262,61 @@ async def startup_event():
         asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 30], idx // 30 + 1))
     asyncio.create_task(analyzer_loop())
 
+def add_trade_to_sec(raw_sym: str, ts_ms: int, price: float, qty: float):
+    ts_sec = ts_ms // 1000
+    usd_vol = price * qty
+    sym_store = sec_candles.setdefault(raw_sym, {15: {}, 30: {}})
+    for sec in (15, 30):
+        bucket = (ts_sec // sec) * sec
+        bars = sym_store[sec]
+        if bucket not in bars:
+            bars[bucket] = {
+                "time": bucket,
+                "open": price,
+                "high": price,
+                "low": price,
+                "close": price,
+                "volume": usd_vol,
+            }
+            if len(bars) > 1000:
+                oldest = min(bars.keys())
+                bars.pop(oldest, None)
+        else:
+            b = bars[bucket]
+            if price > b["high"]:
+                b["high"] = price
+            if price < b["low"]:
+                b["low"] = price
+            b["close"] = price
+            b["volume"] += usd_vol
+
+async def trade_stream_worker(raw_sym: str):
+    try:
+        async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
+            r = await client.get(
+                f"{BYBIT_REST}/v5/market/recent-trade",
+                params={"category": "linear", "symbol": raw_sym, "limit": 1000},
+            )
+            trades = r.json().get("result", {}).get("list", [])
+            for t in reversed(trades):
+                add_trade_to_sec(raw_sym, int(t["time"]), float(t["price"]), float(t["size"]))
+    except Exception as e:
+        print(f"[Trades init {raw_sym}] error:", e)
+
+    while time.time() - trade_watchers.get(raw_sym, 0) < 600:
+        try:
+            async with websockets.connect(BYBIT_WS, ping_interval=20, ping_timeout=None) as ws:
+                await ws.send(json.dumps({"op": "subscribe", "args": [f"publicTrade.{raw_sym}"]}))
+                async for raw in ws:
+                    if time.time() - trade_watchers.get(raw_sym, 0) >= 600:
+                        return
+                    msg = json.loads(raw)
+                    if msg.get("topic", "").startswith("publicTrade."):
+                        for t in msg.get("data", []):
+                            add_trade_to_sec(raw_sym, int(t["T"]), float(t["p"]), float(t["v"]))
+        except Exception:
+            await asyncio.sleep(2)
+    trade_watchers.pop(raw_sym, None)
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
@@ -277,6 +334,36 @@ async def get_screener():
 @app.get("/api/klines")
 async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(1000)):
     raw_sym = symbol.replace(":BY", "")
+    if interval in ("15s", "30s"):
+        sec = 15 if interval == "15s" else 30
+        need_start = raw_sym not in trade_watchers
+        trade_watchers[raw_sym] = time.time()
+        if need_start:
+            asyncio.create_task(trade_stream_worker(raw_sym))
+            await asyncio.sleep(0.6)
+        bars_dict = sec_candles.get(raw_sym, {}).get(sec, {})
+        candles = [bars_dict[k] for k in sorted(bars_dict.keys())]
+        return JSONResponse({"symbol": symbol, "candles": candles})
+
+    async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
+        resp = await client.get(
+            f"{BYBIT_REST}/v5/market/kline",
+            params={"category": "linear", "symbol": raw_sym, "interval": interval, "limit": 1000},
+        )
+@app.get("/api/klines")
+async def get_klines(symbol: str = Query("BTCUSDT:BY"), interval: str = Query("5"), limit: int = Query(1000)):
+    raw_sym = symbol.replace(":BY", "")
+    if interval in ("15s", "30s"):
+        sec = 15 if interval == "15s" else 30
+        need_start = raw_sym not in trade_watchers
+        trade_watchers[raw_sym] = time.time()
+        if need_start:
+            asyncio.create_task(trade_stream_worker(raw_sym))
+            await asyncio.sleep(0.6)
+        bars_dict = sec_candles.get(raw_sym, {}).get(sec, {})
+        candles = [bars_dict[k] for k in sorted(bars_dict.keys())]
+        return JSONResponse({"symbol": symbol, "candles": candles})
+
     async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as client:
         resp = await client.get(
             f"{BYBIT_REST}/v5/market/kline",
