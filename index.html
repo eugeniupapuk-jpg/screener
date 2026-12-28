@@ -98,6 +98,12 @@
     <div class="chart-wrap" id="cwrap">
       <div id="chart"></div>
       <canvas id="draw-cv"></canvas>
+       <div class="chart-wrap" id="cwrap">
+      <div id="chart"></div>
+      <canvas id="draw-cv"></canvas>
+      <div id="candle-timer" style="position:absolute;right:0;top:0;background:#1e222d;color:#d1d4dc;border:1px solid #363a45;font-size:11px;font-weight:700;padding:1px 5px;border-radius:2px;pointer-events:none;z-index:15;display:none;font-variant-numeric:tabular-nums">00:00</div>
+    </div>
+
     </div>
     <div class="dens">
       <div class="dh"><div style="display:flex;justify-content:space-between"><span>Плотности</span><span id="pt">50/50</span></div><div class="pbar"><div class="pbid" id="pb" style="width:50%"></div></div></div>
@@ -554,8 +560,49 @@
 
     cb.addEventListener('wheel',()=>requestAnimationFrame(renderCanvas),{passive:true});
     cb.addEventListener('pointermove',e=>{if(e.buttons)requestAnimationFrame(renderCanvas);});
+    function getTfSec(t){
+      if(t==='15s')return 15;
+      if(t==='30s')return 30;
+      if(t==='D')return 86400;
+      if(t==='W')return 604800;
+      return (Number(t)||5)*60;
+    }
 
+    function updateCandleTimer(){
+      const el=document.getElementById('candle-timer');
+      if(!el||!candlesData.length)return;
+      const last=candlesData[candlesData.length-1];
+      const y=cs.priceToCoordinate(last.close);
+      if(y===null||y<5||y>cb.clientHeight-28){
+        el.style.display='none';
+        return;
+      }
+      const step=getTfSec(tf);
+      const now=Math.floor(Date.now()/1000);
+      let rem=step-(now%step);
+      if(rem<=0)rem=step;
+
+      const d=Math.floor(rem/86400);
+      const h=Math.floor((rem%86400)/3600);
+      const m=Math.floor((rem%3600)/60);
+      const s=rem%60;
+      const pad=n=>String(n).padStart(2,'0');
+
+      let txt='';
+      if(d>0)txt=`${d}д ${pad(h)}:${pad(m)}`;
+      else if(h>0)txt=`${pad(h)}:${pad(m)}:${pad(s)}`;
+      else txt=`${pad(m)}:${pad(s)}`;
+
+      el.textContent=txt;
+      el.style.top=Math.round(y+10)+'px';
+      el.style.background=last.close>=last.open?'#089981':'#f23645';
+      el.style.borderColor=last.close>=last.open?'#089981':'#f23645';
+      el.style.color='#fff';
+      el.style.display='block';
+    }
+    setInterval(updateCandleTimer,250);
     loadC(true);poll();setInterval(poll,1600);setInterval(()=>loadC(false),2000);
+ 
   </script>
 </body>
 </html>
