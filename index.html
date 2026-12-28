@@ -121,12 +121,28 @@
       crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
       timeScale:{timeVisible:true,secondsVisible:true}
     });
-    const cs=ch.addCandlestickSeries({upColor:'#089981',downColor:'#f23645',borderVisible:false,wickUpColor:'#089981',wickDownColor:'#f23645'});
+       const cs=ch.addCandlestickSeries({
+      upColor:'#089981',
+      downColor:'#f23645',
+      borderVisible:false,
+      wickUpColor:'#089981',
+      wickDownColor:'#f23645',
+      autoscaleInfoProvider: original => {
+        const res = original();
+        if (res && res.priceRange) {
+          res.priceRange.minValue = Math.max(0, res.priceRange.minValue);
+        }
+        return res;
+      }
+    });
     ch.priceScale('right').applyOptions({scaleMargins:{top:0.08,bottom:0.22}});
     const vs=ch.addHistogramSeries({
       priceFormat:{type:'volume'},
-      priceScaleId:'',
-      scaleMargins:{top:0.8,bottom:0}
+      priceScaleId:'volume'
+    });
+    ch.priceScale('volume').applyOptions({
+      scaleMargins:{top:0.82,bottom:0},
+      visible:false
     });
 
     window.togVol=()=>{
@@ -371,19 +387,63 @@
       setTimeout(resizeChart,20);
     }
 
-    function drawD(){
+       function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
       const it=items.find(x=>x.symbol===cur);if(!it)return;
       const mf=Number(document.getElementById('minW').value)||100000;
-      const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5),bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
-      asks.slice(0,8).forEach(a=>{const big=a.usd>=mf||(a.life||0)>=180;wl.push(cs.createPriceLine({price:a.price,color:big?'#ff1744':'#f23645',lineWidth:big?2:1,lineStyle:big?0:2,axisLabelVisible:true,title:'ASK '+fmt(a.usd)+' · '+fmtL(a.life||0)}))});
-      bids.slice(0,8).forEach(b=>{const big=b.usd>=mf||(b.life||0)>=180;wl.push(cs.createPriceLine({price:b.price,color:big?'#00e676':'#089981',lineWidth:big?2:1,lineStyle:big?0:2,axisLabelVisible:true,title:'BID '+fmt(b.usd)+' · '+fmtL(b.life||0)}))});
+      const md=Number(document.getElementById('maxD').value)||2.5;
+      const asks=(it.asks_top||new Array()).filter(a=>a.usd>=mf*0.5);
+      const bids=(it.bids_top||new Array()).filter(b=>b.usd>=mf*0.5);
+
+      // Отбираем плотности для графика: в пределах фильтра Дист, сортируем от ближайших к цене
+      const chartAsks=asks.filter(a=>(a.dist||0)<=md).sort((a,b)=>a.price-b.price);
+      const chartBids=bids.filter(b=>(b.dist||0)<=md).sort((a,b)=>b.price-a.price);
+
+      const usedY=[];
+      const canPlaceLabel=price=>{
+        const y=cs.priceToCoordinate(price);
+        if(y===null)return false;
+        if(usedY.some(uy=>Math.abs(uy-y)<19))return false;
+        usedY.push(y);
+        return true;
+      };
+
+      // Резервируем координату текущей цены, чтобы плашки не перекрывали её
+      if(it.price)canPlaceLabel(it.price);
+
+      chartAsks.slice(0,6).forEach(a=>{
+        const big=a.usd>=mf||(a.life||0)>=180;
+        const showLabel=canPlaceLabel(a.price);
+        wl.push(cs.createPriceLine({
+          price:a.price,
+          color:big?'#ff1744':'#f23645',
+          lineWidth:big?2:1,
+          lineStyle:big?0:2,
+          axisLabelVisible:showLabel,
+          title:showLabel?('ASK '+fmt(a.usd)+' · '+fmtL(a.life||0)):''
+        }));
+      });
+
+      chartBids.slice(0,6).forEach(b=>{
+        const big=b.usd>=mf||(b.life||0)>=180;
+        const showLabel=canPlaceLabel(b.price);
+        wl.push(cs.createPriceLine({
+          price:b.price,
+          color:big?'#00e676':'#089981',
+          lineWidth:big?2:1,
+          lineStyle:big?0:2,
+          axisLabelVisible:showLabel,
+          title:showLabel?('BID '+fmt(b.usd)+' · '+fmtL(b.life||0)):''
+        }));
+      });
+
       const bp=it.bid_pressure||50;document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);document.getElementById('pb').style.width=bp+'%';
       const dl=document.getElementById('dl');dl.innerHTML='';
       asks.slice().sort((a,b)=>b.price-a.price).forEach(a=>{const d=document.createElement('div');d.className='drow ask';d.textContent=a.price+' | '+fmt(a.usd)+' ('+a.dist+'%) · '+fmtL(a.life||0);dl.appendChild(d)});
       const m=document.createElement('div');m.className='mid';m.textContent=it.price+' | FR:'+it.funding+'%';dl.appendChild(m);
       bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>{const d=document.createElement('div');d.className='drow bid';d.textContent=b.price+' | '+fmt(b.usd)+' ('+b.dist+'%) · '+fmtL(b.life||0);dl.appendChild(d)});
     }
+
 
     function passF(x){const mw=Number(document.getElementById('minW').value)||0,md=Number(document.getElementById('maxD').value)||999,me=Number(document.getElementById('minE').value)||0,ml=Number(document.getElementById('minL').value)||0,q=document.getElementById('q').value.trim().toUpperCase();if((x.wall_usd||0)<mw||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;if(q&&!x.symbol.includes(q))return false;if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;return true}
      function checkAlerts(list){list.forEach(x=>{if((x.wall_dist||99)<=0.2){const k=x.symbol+'_'+x.wall_side+'_'+x.wall_price;if(!seen.has(k)){seen.add(k);document.getElementById('alrt').textContent='Сигнал: '+x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd)+' ('+x.wall_dist+'%)';beep(x.wall_side==='BID')}}})}
