@@ -377,16 +377,19 @@
       requestAnimationFrame(()=>{resizeChart();renderCanvas();});
     }
 
-    function resizeChart(){
-      if(cb.clientWidth>0&&cb.clientHeight>0){
-        ch.resize(cb.clientWidth,cb.clientHeight);
-        cv.width=cb.clientWidth;cv.height=cb.clientHeight;
+         function resizeChart(){
+      const h=document.getElementById('cw').clientHeight;
+      if(cb.clientWidth>0&&h>0){
+        ch.resize(cb.clientWidth,h);
+        cv.width=cb.clientWidth;cv.height=h;
       }
-      if(splitMode&&lcb.clientWidth>0&&lcb.clientHeight>0){
-        lch.resize(lcb.clientWidth,lcb.clientHeight);
+      if(splitMode&&lcb.clientWidth>0&&h>0){
+        lch.resize(lcb.clientWidth,h);
       }
       renderCanvas();
     }
+
+
     new ResizeObserver(resizeChart).observe(document.getElementById('chartsArea'));
 
     function xyToPt(x,y){
@@ -552,43 +555,44 @@
       return rawList.filter(c=>c.open>0&&c.high>0&&c.low>0&&c.close>0&&c.low>=medP*0.05&&c.high<=medP*20);
     }
 
-    async function loadC(resetScale=false){
-      document.getElementById('sym').textContent=cur+' ▾';
-      localStorage.setItem('tv_cur',cur);
-      localStorage.setItem('tv_tf',tf);
-      const r=await fetch('/api/klines?symbol='+cur+'&interval='+tf+'&limit=1000');
-      const d=await r.json();
-      const list=filterCleanCandles(d.candles||new Array());
-      if(!list.length)return;
+       let pollBusy=false,candlesBusy=false,leadBusy=false;
 
-      if(resetScale||!candlesData.length){
-        wl.forEach(l=>cs.removePriceLine(l));
-        wl=new Array();
-        candlesData=list;
-        const p=list[list.length-1].close;
-        const prec=p<0.01?6:p<1?4:p<100?3:2;
-        cs.applyOptions({priceFormat:{type:'price',precision:prec,minMove:Number((1/Math.pow(10,prec)).toFixed(prec))}});
-        cs.setData(candlesData);
-        vs.setData(candlesData.map(c=>({
-          time:c.time,
-          value:Number(c.volume??c.turnover??0),
-          color:c.close>=c.open?'rgba(8,153,129,0.45)':'rgba(242,54,69,0.45)'
-        })));
-        ch.priceScale('right').applyOptions({autoScale:true,scaleMargins:{top:0.08,bottom:showVol?0.22:0.08}});
-        ch.timeScale().scrollToRealTime();
-        syncUserLines();
-      }else{
-        const prevLast=candlesData[candlesData.length-1];
-        candlesData=list;
-        const last=list[list.length-1];
-        if(prevLast&&last.time<prevLast.time){
+    async function loadC(resetScale=false){
+      if(candlesBusy&&!resetScale)return;
+      candlesBusy=true;
+      try{
+        document.getElementById('sym').textContent=cur+' ▾';
+        localStorage.setItem('tv_cur',cur);
+        localStorage.setItem('tv_tf',tf);
+        const lim=(resetScale||!candlesData.length)?500:5;
+        const r=await fetch('/api/klines?symbol='+cur+'&interval='+tf+'&limit='+lim);
+        const d=await r.json();
+        const list=filterCleanCandles(d.candles||new Array());
+        if(!list.length)return;
+
+        if(resetScale||!candlesData.length){
+          wl.forEach(l=>cs.removePriceLine(l));
+          wl=new Array();
+          candlesData=list;
+          const p=list[list.length-1].close;
+          const prec=p<0.01?6:p<1?4:p<100?3:2;
+          cs.applyOptions({priceFormat:{type:'price',precision:prec,minMove:Number((1/Math.pow(10,prec)).toFixed(prec))}});
           cs.setData(candlesData);
           vs.setData(candlesData.map(c=>({
             time:c.time,
             value:Number(c.volume??c.turnover??0),
             color:c.close>=c.open?'rgba(8,153,129,0.45)':'rgba(242,54,69,0.45)'
           })));
+          ch.priceScale('right').applyOptions({autoScale:true,scaleMargins:{top:0.08,bottom:showVol?0.22:0.08}});
+          ch.timeScale().scrollToRealTime();
+          syncUserLines();
+          resizeChart();
         }else{
+          const last=list[list.length-1];
+          const prevLast=candlesData[candlesData.length-1];
+          if(prevLast&&last.time<prevLast.time)return;
+          if(prevLast&&last.time===prevLast.time)candlesData[candlesData.length-1]=last;
+          else{candlesData.push(last);if(candlesData.length>600)candlesData.shift();}
           cs.update(last);
           vs.update({
             time:last.time,
@@ -596,9 +600,47 @@
             color:last.close>=last.open?'rgba(8,153,129,0.45)':'rgba(242,54,69,0.45)'
           });
         }
-      }
-      requestAnimationFrame(()=>{resizeChart();drawD();});
+        drawD();
+      }finally{candlesBusy=false;}
     }
+
+    async function loadLead(resetScale=false){
+      if(!splitMode||(leadBusy&&!resetScale))return;
+      leadBusy=true;
+      try{
+        const sel=document.getElementById('leadSel');
+        if(sel)sel.value=leadCur;
+        const lim=(resetScale||!leadCandles.length)?400:5;
+        const r=await fetch('/api/klines?symbol='+leadCur+'&interval='+tf+'&limit='+lim);
+        const d=await r.json();
+        const list=filterCleanCandles(d.candles||new Array());
+        if(!list.length)return;
+        if(resetScale||!leadCandles.length){
+          leadCandles=list;
+          const p=list[list.length-1].close;
+          const prec=p<0.01?6:p<1?4:p<100?3:2;
+          lcs.applyOptions({priceFormat:{type:'price',precision:prec,minMove:Number((1/Math.pow(10,prec)).toFixed(prec))}});
+          lcs.setData(leadCandles);
+          lch.timeScale().scrollToRealTime();
+          resizeChart();
+        }else{
+          const prev=leadCandles[leadCandles.length-1];
+          const last=list[list.length-1];
+          if(prev&&last.time<prev.time)return;
+          if(prev&&last.time===prev.time)leadCandles[leadCandles.length-1]=last;
+          else{leadCandles.push(last);if(leadCandles.length>500)leadCandles.shift();}
+          lcs.update(last);
+        }
+        const lit=items.find(x=>x.symbol===leadCur);
+        const lp=document.getElementById('leadPct');
+        if(lp&&lit){
+          const v=Number(lit.pct24h||0);
+          lp.style.color=v>=0?'#089981':'#f23645';
+          lp.textContent=(v>=0?'+':'')+v+'%';
+        }
+      }finally{leadBusy=false;}
+    }
+
 
     async function loadLead(resetScale=false){
       if(!splitMode)return;
@@ -829,14 +871,17 @@
       });
     }
 
-    async function poll(){
+       async function poll(){
+      if(pollBusy)return;
+      pollBusy=true;
       try{
         const r=await fetch('/api/screener?sym='+encodeURIComponent(cur)+'&lead='+encodeURIComponent(leadCur));
         const d=await r.json();
         items=d.items||new Array();
         ren();drawD();if(mo)drawM();
-      }catch(e){}
+      }catch(e){}finally{pollBusy=false;}
     }
+
 
     function syncTfUI(){
       document.querySelectorAll('.tf-btn').forEach(b=>b.classList.toggle('active',b.dataset.tf===tf));
