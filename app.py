@@ -39,7 +39,7 @@ BAD_PREFIXES = (
     "SPCX", "EWY", "SNDK", "SKHY", "DRAM", "SAMSUNG", "CRCL", "IBM", "TQQQ", "SQQQ"
 )
 
-)
+
 
 def is_valid_coin(sym: str) -> bool:
     return (
