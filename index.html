@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <title>BYBIT FUTURES SCREENER</title>
   <link rel="icon" href="data:,">
-  <script>
-    const s = document.createElement('script');
-    s.src = 'https://unpkg.com' + '/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js';
-    s.async = false;
-    document.head.appendChild(s);
+   <script>
+    (function(){
+      var s = document.createElement('script');
+      s.src = ['https:/', 'cdn.jsdelivr.net', 'npm', 'lightweight-charts@3.8.0', 'dist', 'lightweight-charts.standalone.production.js'].join('/');
+      s.onload = function(){ if (window.initApp) window.initApp(); };
+      document.head.appendChild(s);
+    })();
   </script>
   <style>
 
@@ -914,6 +916,17 @@
     poll();
     setInterval(poll,1600);
     setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
+     window.initApp = function(){
+      setInterval(updateHud,1000);
+      syncTfUI();
+      applySplitState();
+      loadC(true);
+      poll();
+      setInterval(poll,1600);
+      setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
+    };
+    if (window.LightweightCharts) window.initApp();
+ 
   </script>
 </body>
 </html>
