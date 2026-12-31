@@ -918,23 +918,14 @@
       el.style.borderColor=last.close>=last.open?'#089981':'#f23645';
     }
 
-    setInterval(updateHud,1000);
+        setInterval(updateHud,1000);
     syncTfUI();
     applySplitState();
     loadC(true);
     poll();
     setInterval(poll,1600);
     setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
-     window.initApp = function(){
-      setInterval(updateHud,1000);
-      syncTfUI();
-      applySplitState();
-      loadC(true);
-      poll();
-      setInterval(poll,1600);
-         setInterval(poll,1600);
-    setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
-    }
+  }
   </script>
 </body>
 </html>
