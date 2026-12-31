@@ -246,18 +246,17 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
                     "bg": bg,
                 })
 
-        for old_p_str in [k for k in side_timers.keys() if k not in active_prices]:
+                for old_p_str in [k for k in side_timers.keys() if k not in active_prices]:
             old_info = side_timers.pop(old_p_str)
             old_p = float(old_p_str)
             price_passed = (side_key == "b" and price <= old_p) or (side_key == "a" and price >= old_p)
-                       dist_from_price = abs(old_p - price) / price * 100
+            dist_from_price = abs(old_p - price) / price * 100
             if (
                 old_info["max_usd"] >= max(100_000, bg_vol * 15)
                 and 1.5 <= (now - old_info["t0"]) <= 15.0
                 and dist_from_price <= 1.0
                 and not price_passed
             ):
-
                 spoofs.append({
                     "side": side_name,
                     "price": old_p,
