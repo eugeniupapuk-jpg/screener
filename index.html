@@ -328,12 +328,13 @@
       });
     }
 
-    function setTool(t){
+       window.setTool=t=>{
       tool=t;draft=null;if(t!=='ruler')rulerBox=null;
       Array.of('cursor','hline','trend','ruler').forEach(id=>document.getElementById('t-'+id).classList.toggle('active',id===t));
       cb.style.cursor=t==='cursor'?'default':'crosshair';
       renderCanvas();
-    }
+    };
+
 
     window.togVol=()=>{
       showVol=!showVol;
