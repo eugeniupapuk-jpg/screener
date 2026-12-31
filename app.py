@@ -347,9 +347,53 @@ async def analyzer_loop():
         await asyncio.sleep(0.8)
 
 @app.on_event("startup")
+async def preload_market_history(symbols: List[str]):
+    sem = asyncio.Semaphore(12)
+    async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
+        async def fetch_coin_hist(sym: str):
+            async with sem:
+                key = f"{sym}:BY"
+                try:
+                    # 1. Загружаем 60 последних 1-минутных свечей для NATR, VolIdx и Squeeze
+                    rk = await client.get(
+                        f"{BYBIT_REST}/v5/market/kline",
+                        params={"category": "linear", "symbol": sym, "interval": "1", "limit": 60},
+                    )
+                    for c in reversed(rk.json().get("result", {}).get("list", [])):
+                        update_1m_candle(
+                            key,
+                            int(c[0]),
+                            float(c[2]),
+                            float(c[3]),
+                            float(c[4]),
+                            float(c[6]),
+                        )
+
+                    # 2. Загружаем историю Открытого Интереса (5m интервал) для мгновенного расчета ОИ 15m
+                    ro = await client.get(
+                        f"{BYBIT_REST}/v5/market/open-interest",
+                        params={"category": "linear", "symbol": sym, "intervalTime": "5min", "limit": 12},
+                    )
+                    oi_list = ro.json().get("result", {}).get("list", [])
+                    if oi_list:
+                        oi_dq = oi_history.setdefault(key, deque(maxlen=60))
+                        for item in reversed(oi_list):
+                            ts_min = int(item["timestamp"]) // 60000
+                            oi_val = float(item["openInterest"])
+                            # Если цена уже известна, переводим контракты в USD, иначе берем как базу пропорции
+                            px = market_state.get(key, {}).get("price", 1.0) or 1.0
+                            oi_dq.append({"min": ts_min, "oi": oi_val * px})
+                except Exception:
+                    pass
+
+        await asyncio.gather(*(fetch_coin_hist(s) for s in symbols[:150]))
+        print("[Preload] Market history loaded for top 150 coins")
+
+@app.on_event("startup")
 async def startup_event():
     bybit_syms = await get_bybit_top_symbols()
     print(f"Loaded: Bybit={len(bybit_syms)}")
+    asyncio.create_task(preload_market_history(bybit_syms))
     for idx in range(0, len(bybit_syms), 30):
         asyncio.create_task(bybit_worker(bybit_syms[idx:idx + 30], idx // 30 + 1))
     asyncio.create_task(analyzer_loop())
