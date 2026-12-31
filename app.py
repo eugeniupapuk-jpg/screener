@@ -115,83 +115,6 @@ def calc_metrics(key: str, price: float) -> Dict[str, float]:
     atr = sum(trs[-20:]) / len(trs[-20:]) if trs else 0.0
     natr = round((atr / price) * 100 * 10, 2)
     return {"vol_idx_1m": vi1, "vol_idx_5m": vi5, "natr": natr}
-
-
-def analyze_symbol(key: str):
-    st = market_state.get(key)
-    book = orderbooks.get(key)
-    if not st or not book or st.get("price", 0) <= 0:
-        return
-    price = st["price"]
-    now = time.time()
-    bids_all = sorted(
-        [{"price": p, "usd": p * q} for p, q in book["b"].items() if price * 0.90 <= p < price],
-        key=lambda x: x["usd"],
-        reverse=True,
-    )
-    asks_all = sorted(
-        [{"price": p, "usd": p * q} for p, q in book["a"].items() if price < p <= price * 1.10],
-        key=lambda x: x["usd"],
-        reverse=True,
-    )
-    bids_top, asks_top = bids_all[:20], asks_all[:20]
-
-    sym_timers = wall_timers.setdefault(key, {})
-    active_keys = set()
-    for side_name, levels in (("BID", bids_top), ("ASK", asks_top)):
-        for lvl in levels:
-            if lvl["usd"] >= 50_000:
-                wk = f"{side_name}_{lvl['price']}"
-                active_keys.add(wk)
-                if wk not in sym_timers:
-                    sym_timers[wk] = {"since": now, "last_seen": now}
-                else:
-                    sym_timers[wk]["last_seen"] = now
-    for wk in list(sym_timers.keys()):
-        if wk not in active_keys and (now - sym_timers[wk]["last_seen"] > 5.0):
-            del sym_timers[wk]
-
-    bb = bids_top[0] if bids_top else {"price": 0, "usd": 0}
-    ba = asks_top[0] if asks_top else {"price": 0, "usd": 0}
-    if bb["usd"] >= ba["usd"]:
-        side, wp, wu = "BID", bb["price"], bb["usd"]
-    else:
-        side, wp, wu = "ASK", ba["price"], ba["usd"]
-    dist = abs(price - wp) / price * 100 if wp > 0 else 999.0
-    main_wk = f"{side}_{wp}"
-    life = int(now - sym_timers[main_wk]["since"]) if main_wk in sym_timers else 0
-
-    tb = sum(x["usd"] for x in bids_all)
-    ta = sum(x["usd"] for x in asks_all)
-    st.update(calc_metrics(key, price))
-    avg_1m = (st.get("turnover24h", 0) / 1440.0) or 1.0
-    st["eat_min"] = round(wu / avg_1m, 1)
-    st["wall_side"], st["wall_price"], st["wall_usd"], st["wall_dist"], st["wall_life"] = (
-        side,
-        wp,
-        round(wu),
-        round(dist, 2),
-        life,
-    )
-    st["bid_pressure"] = round(tb / (tb + ta) * 100, 1) if (tb + ta) > 0 else 50.0
-    st["bids_top"] = [
-        {
-            "price": x["price"],
-            "usd": round(x["usd"]),
-            "dist": round((price - x["price"]) / price * 100, 2),
-            "life": int(now - sym_timers[f"BID_{x['price']}"]["since"]) if f"BID_{x['price']}" in sym_timers else 0,
-        }
-        for x in bids_top[:12]
-    ]
-    st["asks_top"] = [
-        {
-            "price": x["price"],
-            "usd": round(x["usd"]),
-            "dist": round((x["price"] - price) / price * 100, 2),
-            "life": int(now - sym_timers[f"ASK_{x['price']}"]["since"]) if f"ASK_{x['price']}" in sym_timers else 0,
-        }
-        for x in asks_top[:12]
-    ]
 async def bybit_worker(chunks: List[str], wid: int):
     topics = [t for s in chunks for t in (f"tickers.{s}", f"orderbook.200.{s}", f"kline.1.{s}")]
     while True:
@@ -220,6 +143,7 @@ async def bybit_worker(chunks: List[str], wid: int):
                                 "pct24h": 0,
                                 "turnover24h": 0,
                                 "funding": 0,
+                                "oi_usd": 0,
                             },
                         )
                         if "lastPrice" in d:
@@ -230,6 +154,8 @@ async def bybit_worker(chunks: List[str], wid: int):
                             st["turnover24h"] = float(d["turnover24h"])
                         if "fundingRate" in d:
                             st["funding"] = round(float(d["fundingRate"]) * 100, 4)
+                        if "openInterestValue" in d:
+                            st["oi_usd"] = float(d["openInterestValue"])
                     elif topic.startswith("orderbook.200."):
                         sym = topic.split(".")[2]
                         d = msg.get("data", {})
@@ -252,9 +178,10 @@ async def bybit_worker(chunks: List[str], wid: int):
 async def analyzer_loop():
     while True:
         keys = list(market_state.keys())
+        btc_pct = market_state.get("BTCUSDT:BY", {}).get("pct24h", 0.0)
         for i in range(0, len(keys), 60):
             for key in keys[i:i + 60]:
-                analyze_symbol(key)
+                analyze_symbol(key, btc_pct)
             await asyncio.sleep(0.15)
         await asyncio.sleep(0.8)
 
@@ -360,11 +287,17 @@ async def index():
         return f.read()
 
 @app.get("/api/screener")
-async def get_screener():
-    items = [
-        v for v in market_state.values()
-        if v.get("price", 0) > 0 and "wall_usd" in v and v.get("turnover24h", 0) >= 500_000
-    ]
+async def get_screener(sym: str = Query("BTCUSDT:BY"), lead: str = Query("BTCUSDT:BY")):
+    active_books = {sym, lead}
+    items = []
+    for k, v in market_state.items():
+        if v.get("price", 0) <= 0 or "wall_usd" not in v or v.get("turnover24h", 0) < 500_000:
+            continue
+        if k in active_books:
+            items.append(v)
+        else:
+            slim = {fk: fv for fk, fv in v.items() if fk not in ("bids_top", "asks_top")}
+            items.append(slim)
     return JSONResponse({"count": len(items), "items": items})
 
 @app.get("/api/klines")
