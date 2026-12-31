@@ -131,6 +131,9 @@
         <button class="btn" id="m2" onclick="setM('inplay',this)" title="Оборот >= $20M + (24ч >= 2.5%, NATR >= 1.5%, к BTC >= 2% или всплеск объёма)">В игре</button>
     <button class="btn" id="m3" onclick="setM('spike',this)">Объём</button>
     <button class="btn" id="m4" onclick="setM('old',this)">Стоят &gt;30м</button>
+    <button class="btn" id="m5" onclick="setM('squeeze',this)">🔥 Сквизы (ОИ)</button>
+    <button class="btn active" id="bclip" onclick="togClip()" title="Автоматически копировать тикер в буфер обмена при клике на монету (для CScalp / Tiger.Trade)">Буфер: ВКЛ</button>
+
     <button class="btn" id="bm" onclick="togMap()">Карта</button>
     <button class="btn btn-snd" id="bsnd" onclick="togSnd()">Звук: ВЫКЛ</button>
     <div class="flt">
@@ -830,23 +833,25 @@
     }
 
 
-          function passF(x){
+             function passF(x){
       const mw=Number(document.getElementById('minW').value)||0;
       const mbg=Number(document.getElementById('minBg').value)||0;
       const md=Number(document.getElementById('maxD').value)||999;
       const me=Number(document.getElementById('minE').value)||0;
       const ml=Number(document.getElementById('minL').value)||0;
       const q=document.getElementById('q').value.trim().toUpperCase();
-      if((x.wall_usd||0)<mw||(x.wall_bg||0)<mbg||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;
+      if(fm!=='squeeze' && ((x.wall_usd||0)<mw||(x.wall_bg||0)<mbg||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml))return false;
       if(q&&!x.symbol.includes(q))return false;
-           if(fm==='inplay'){
+      if(fm==='inplay'){
         return (x.turnover24h||0)>=30e6 && Math.abs(x.pct24h||0)>=4.0 && Math.abs(x.vs_btc||0)>=2.5;
       }
-
       if(fm==='spike')return (x.vol_idx_1m||0)>=1.5||(x.vol_idx_5m||0)>=1.3;
       if(fm==='old')return (x.wall_life||0)>=1800;
+      if(fm==='squeeze')return (x.squeeze_score||0)>=45 || (x.oi_15m_pct||0)>=0.8;
       return true;
     }
+
+
 
 
 
@@ -884,13 +889,27 @@
     };
 
 
-    function getL(){return items.filter(passF).sort((a,b)=>{const A=a[sk]||0,B=b[sk]||0;return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A)})}
+      function getL(){
+      return items.filter(passF).sort((a,b)=>{
+        if(fm==='squeeze') return (b.squeeze_score||0)-(a.squeeze_score||0);
+        const A=a[sk]||0,B=b[sk]||0;
+        return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A);
+      });
+    }
 
-      function ren(){
+    let autoClip=true;
+    window.togClip=()=>{
+      autoClip=!autoClip;
+      const b=document.getElementById('bclip');
+      if(b){b.classList.toggle('active',autoClip);b.textContent=autoClip?'Буфер: ВКЛ':'Буфер: ВЫКЛ';}
+    };
+
+    function ren(){
       const l=getL();checkAlerts(l);
-      const uniqCoins=new Set(l.map(x=>x.symbol)).size;
       const strongCnt=l.filter(x=>(x.wall_bg||0)>=50).length;
-      document.getElementById('st').innerHTML=`${l.length} зон на ${uniqCoins} монетах · <span style="color:#5b8def;font-weight:600">сильных: ${strongCnt}</span>`;
+      const hdrTitle=document.querySelector('.left-panel span');
+      if(hdrTitle) hdrTitle.textContent=fm==='squeeze'?'🔥 Сквизы и ОИ':'● Плотности';
+      document.getElementById('st').innerHTML=`${l.length} монет · <span style="color:#5b8def;font-weight:600">сильных плотн.: ${strongCnt}</span>`;
       const box=document.getElementById('wall-cards');box.innerHTML='';
       l.forEach(x=>{
         const card=document.createElement('div');
@@ -908,6 +927,11 @@
         const spf=Number(x.spoof_count||0);
         const spfBadge=spf>=2?`<span style="background:rgba(255,152,0,0.16);color:#ff9800;border:1px solid rgba(255,152,0,0.35);border-radius:3px;padding:0 4px;font-size:9px;font-weight:700" title="За 1 мин снято крупных заявок без исполнения: ${spf}">⚠️ SPOOF ×${spf}</span>`:'';
 
+        const sqz=Number(x.squeeze_score||0);
+        const oi15=Number(x.oi_15m_pct||0);
+        const sqzBadge=sqz>=45?`<span style="background:rgba(41,98,255,0.22);color:#82b1ff;border:1px solid rgba(41,98,255,0.45);border-radius:3px;padding:0 4px;font-size:9px;font-weight:700" title="Индекс сжатия и набора ОИ">🔥 SQZ ${sqz}</span>`:'';
+        const oiLine=oi15!==0?` <span style="color:#848e9c">·</span> <span style="color:${oi15>0?'#089981':'#f23645'};font-weight:600">ОИ ${oi15>0?'+':''}${oi15}%</span>`:'';
+
         const eaten=Number(x.wall_eaten_pct||0);
         const remain=Math.max(4, 100-eaten);
         const eatText=eaten>=5?` <span style="color:#ff9800;font-weight:600">(-${eaten}%)</span>`:'';
@@ -915,29 +939,44 @@
 
         card.innerHTML=`
           <div style="display:flex;flex-direction:column;gap:3px">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
               <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${isBid?'#089981':'#f23645'}"></span>
               <span style="font-weight:700;font-size:12px;color:#fff">${coin}</span>
-              <span style="font-size:10px;color:#848e9c">Bybit</span>
+              ${sqzBadge}
               ${spfBadge}
             </div>
             <div style="font-size:11px;color:#d1d4dc;font-variant-numeric:tabular-nums">
-              <strong style="color:#fff">${fmt(x.wall_usd)}</strong>${eatText} <span style="color:#848e9c">·</span> <span style="color:${bgVal>=50?'#ff9800':'#d1d4dc'}">×${bgVal} фона</span> <span style="color:#848e9c">·</span> ${x.wall_dist}%
+              <strong style="color:#fff">${fmt(x.wall_usd)}</strong>${eatText} <span style="color:#848e9c">·</span> <span style="color:${bgVal>=50?'#ff9800':'#d1d4dc'}">×${bgVal}</span>${oiLine}
             </div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11px;font-variant-numeric:tabular-nums">
             <div class="card-top-r" style="display:flex;align-items:center;gap:6px">
               <span style="font-weight:700;color:#fff">${fmtL(x.wall_life||0)}</span>
             </div>
-            <div style="color:#848e9c;font-size:10px">${(x.eat_min||0)} мин</div>
+            <div style="color:#848e9c;font-size:10px">${x.wall_dist}% · ${(x.eat_min||0)}м</div>
           </div>
           ${progressLine}
         `;
         card.querySelector('.card-top-r').prepend(barDiv);
-        card.onclick=()=>{cur=x.symbol;ren();loadC(true);poll();};
+        card.onclick=()=>{
+          cur=x.symbol;
+          const rawTicker=x.symbol.replace(':BY','');
+          if(autoClip && navigator.clipboard && navigator.clipboard.writeText){
+            navigator.clipboard.writeText(rawTicker).catch(()=>{});
+            const al=document.getElementById('alrt');
+            if(al){
+              al.textContent='📋 Скопировано: '+rawTicker;
+              clearTimeout(al._t);
+              al._t=setTimeout(()=>{al.textContent='Алерт <= 0.2%';},2000);
+            }
+          }
+          fetch('http://127.0.0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:rawTicker,exchange:'BYBIT'})}).catch(()=>{});
+          ren();loadC(true);poll();
+        };
         box.appendChild(card);
       });
     }
+
 
 
        async function poll(){
