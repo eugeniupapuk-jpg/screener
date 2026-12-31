@@ -929,7 +929,8 @@
 
         const sqz=Number(x.squeeze_score||0);
         const oi15=Number(x.oi_15m_pct||0);
-               const sqzBadge=sqz>=25?`<span style="background:rgba(41,98,255,0.22);color:#82b1ff;border:1px solid rgba(41,98,255,0.45);border-radius:3px;padding:0 4px;font-size:9px;font-weight:700" title="Индекс сжатия и набора ОИ">🔥 SQZ ${sqz}</span>`:'';
+              const sqzBadge=(sqz>=25 || fm==='squeeze')?`<span style="background:rgba(41,98,255,0.22);color:#82b1ff;border:1px solid rgba(41,98,255,0.45);border-radius:3px;padding:0 4px;font-size:9px;font-weight:700" title="Индекс сжатия и набора ОИ">🔥 SQZ ${sqz}</span>`:'';
+
         const oiLine=oi15!==0?` <span style="color:#848e9c">·</span> <span style="color:${oi15>0?'#089981':'#f23645'};font-weight:600">ОИ ${oi15>0?'+':''}${oi15}%</span>`:'';
 
         const eaten=Number(x.wall_eaten_pct||0);
