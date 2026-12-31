@@ -21,7 +21,8 @@ HEADERS = {
 
 market_state: Dict[str, Dict[str, Any]] = {}
 orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
-wall_timers: Dict[str, Dict[str, Dict[str, float]]] = {}
+wall_timers: Dict[str, Dict[str, Dict[str, Dict[str, float]]]] = {}
+spoof_history: Dict[str, List[Dict[str, Any]]] = {}
 kline_history: Dict[str, deque] = {}
 sec_candles: Dict[str, Dict[int, Dict[int, Dict[str, float]]]] = {}
 trade_watchers: Dict[str, float] = {}
@@ -185,6 +186,8 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
 
     now = time.time()
     timers = wall_timers.setdefault(key, {"b": {}, "a": {}})
+    spoofs = spoof_history.setdefault(key, [])
+    spoofs[:] = [s for s in spoofs if now - s["ts"] <= 60.0]
 
     raw_bids = sorted(book["b"].items(), key=lambda x: x[0], reverse=True)
     raw_asks = sorted(book["a"].items(), key=lambda x: x[0])
@@ -208,34 +211,55 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     if bg_vol <= 0:
         bg_vol = 1.0
 
-    active_b = set()
-    bids_top = []
-    for p, q, usd, dist in bids_all:
-        if usd >= 25_000:
-            p_str = str(p)
-            active_b.add(p_str)
-            t0 = timers["b"].setdefault(p_str, now)
-            life = int(now - t0)
-            bg = round(usd / bg_vol, 1)
-            bids_top.append({"price": p, "usd": round(usd), "dist": dist, "life": life, "bg": bg})
-    for old_p in [k for k in timers["b"].keys() if k not in active_b]:
-        timers["b"].pop(old_p, None)
+    def process_side(levels_all: list, side_key: str, side_name: str):
+        active_prices = set()
+        top_list = []
+        side_timers = timers[side_key]
 
-    active_a = set()
-    asks_top = []
-    for p, q, usd, dist in asks_all:
-        if usd >= 25_000:
-            p_str = str(p)
-            active_a.add(p_str)
-            t0 = timers["a"].setdefault(p_str, now)
-            life = int(now - t0)
-            bg = round(usd / bg_vol, 1)
-            asks_top.append({"price": p, "usd": round(usd), "dist": dist, "life": life, "bg": bg})
-    for old_p in [k for k in timers["a"].keys() if k not in active_a]:
-        timers["a"].pop(old_p, None)
+        for p, q, usd, dist in levels_all:
+            if usd >= 25_000:
+                p_str = str(p)
+                active_prices.add(p_str)
+                if p_str not in side_timers:
+                    side_timers[p_str] = {"t0": now, "max_usd": usd, "last_usd": usd}
+                else:
+                    if usd > side_timers[p_str]["max_usd"]:
+                        side_timers[p_str]["max_usd"] = usd
+                    side_timers[p_str]["last_usd"] = usd
 
-    bids_top.sort(key=lambda x: x["usd"], reverse=True)
-    asks_top.sort(key=lambda x: x["usd"], reverse=True)
+                info = side_timers[p_str]
+                life = int(now - info["t0"])
+                bg = round(usd / bg_vol, 1)
+                max_u = info["max_usd"]
+                eaten_pct = round(max(0.0, (1.0 - (usd / max_u)) * 100)) if max_u > 0 else 0
+
+                top_list.append({
+                    "price": p,
+                    "usd": round(usd),
+                    "max_usd": round(max_u),
+                    "eaten_pct": eaten_pct,
+                    "dist": dist,
+                    "life": life,
+                    "bg": bg,
+                })
+
+        for old_p_str in [k for k in side_timers.keys() if k not in active_prices]:
+            old_info = side_timers.pop(old_p_str)
+            old_p = float(old_p_str)
+            price_passed = (side_key == "b" and price <= old_p) or (side_key == "a" and price >= old_p)
+            if old_info["max_usd"] >= 50_000 and (now - old_info["t0"]) < 20.0 and not price_passed:
+                spoofs.append({
+                    "side": side_name,
+                    "price": old_p,
+                    "usd": round(old_info["max_usd"]),
+                    "ts": now,
+                })
+
+        top_list.sort(key=lambda x: x["usd"], reverse=True)
+        return top_list
+
+    bids_top = process_side(bids_all, "b", "BID")
+    asks_top = process_side(asks_all, "a", "ASK")
 
     tot_b = sum(x[2] for x in bids_all[:40])
     tot_a = sum(x[2] for x in asks_all[:40])
@@ -248,7 +272,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     elif best_a:
         wall_side, wall = "ASK", best_a
     else:
-        wall_side, wall = "BID", {"price": price, "usd": 0, "dist": 99.0, "life": 0, "bg": 0}
+        wall_side, wall = "BID", {"price": price, "usd": 0, "max_usd": 0, "eaten_pct": 0, "dist": 99.0, "life": 0, "bg": 0}
 
     dq = kline_history.get(key)
     avg_1m = (sum(x["turnover"] for x in dq) / len(dq)) if dq else 0.0
@@ -263,10 +287,15 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     st["wall_side"] = wall_side
     st["wall_price"] = wall["price"]
     st["wall_usd"] = wall["usd"]
+    st["wall_max_usd"] = wall["max_usd"]
+    st["wall_eaten_pct"] = wall["eaten_pct"]
     st["wall_dist"] = wall["dist"]
     st["wall_life"] = wall["life"]
     st["wall_bg"] = wall["bg"]
     st["eat_min"] = eat_min
+    st["spoof_count"] = len(spoofs)
+    st["recent_spoofs"] = spoofs[-5:]
+
 
 async def analyzer_loop():
     while True:
@@ -389,7 +418,8 @@ async def get_screener(sym: str = Query("BTCUSDT:BY"), lead: str = Query("BTCUSD
         if k in active_books:
             items.append(v)
         else:
-            slim = {fk: fv for fk, fv in v.items() if fk not in ("bids_top", "asks_top")}
+            slim = {fk: fv for fk, fv in v.items() if fk not in ("bids_top", "asks_top", "recent_spoofs")}
+
             items.append(slim)
     return JSONResponse({"count": len(items), "items": items})
 
