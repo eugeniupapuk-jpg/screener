@@ -246,7 +246,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
                     "bg": bg,
                 })
 
-                for old_p_str in [k for k in side_timers.keys() if k not in active_prices]:
+        for old_p_str in [k for k in side_timers.keys() if k not in active_prices]:
             old_info = side_timers.pop(old_p_str)
             old_p = float(old_p_str)
             price_passed = (side_key == "b" and price <= old_p) or (side_key == "a" and price >= old_p)
@@ -304,6 +304,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     st["eat_min"] = eat_min
     st["spoof_count"] = len(spoofs)
     st["recent_spoofs"] = spoofs[-5:]
+
     oi_now = st.get("oi_usd", 0.0)
     oi_dq = oi_history.setdefault(key, deque(maxlen=60))
     now_min = int(now // 60)
@@ -332,6 +333,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
 
     st["oi_15m_pct"] = oi_15m_pct
     st["squeeze_score"] = squeeze_score
+
 
 
 async def analyzer_loop():
