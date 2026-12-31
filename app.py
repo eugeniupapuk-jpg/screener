@@ -24,6 +24,7 @@ orderbooks: Dict[str, Dict[str, Dict[float, float]]] = {}
 wall_timers: Dict[str, Dict[str, Dict[str, Dict[str, float]]]] = {}
 spoof_history: Dict[str, List[Dict[str, Any]]] = {}
 kline_history: Dict[str, deque] = {}
+oi_history: Dict[str, deque] = {}
 sec_candles: Dict[str, Dict[int, Dict[int, Dict[str, float]]]] = {}
 trade_watchers: Dict[str, float] = {}
 
@@ -34,7 +35,9 @@ BAD_PREFIXES = (
     "PLTR", "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
     "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD", "NKE",
     "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD",
-    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI"
+    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI",    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI",
+    "SPCX", "EWY", "SNDK", "SKHYNIX"
+
 )
 
 def is_valid_coin(sym: str) -> bool:
@@ -247,7 +250,14 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
             old_info = side_timers.pop(old_p_str)
             old_p = float(old_p_str)
             price_passed = (side_key == "b" and price <= old_p) or (side_key == "a" and price >= old_p)
-            if old_info["max_usd"] >= 50_000 and (now - old_info["t0"]) < 20.0 and not price_passed:
+                       dist_from_price = abs(old_p - price) / price * 100
+            if (
+                old_info["max_usd"] >= max(100_000, bg_vol * 15)
+                and 1.5 <= (now - old_info["t0"]) <= 15.0
+                and dist_from_price <= 1.0
+                and not price_passed
+            ):
+
                 spoofs.append({
                     "side": side_name,
                     "price": old_p,
@@ -295,6 +305,34 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     st["eat_min"] = eat_min
     st["spoof_count"] = len(spoofs)
     st["recent_spoofs"] = spoofs[-5:]
+    oi_now = st.get("oi_usd", 0.0)
+    oi_dq = oi_history.setdefault(key, deque(maxlen=60))
+    now_min = int(now // 60)
+    if oi_now > 0:
+        if oi_dq and oi_dq[-1]["min"] == now_min:
+            oi_dq[-1]["oi"] = oi_now
+        else:
+            oi_dq.append({"min": now_min, "oi": oi_now})
+
+    oi_15m_pct = 0.0
+    squeeze_score = 0
+    if len(oi_dq) >= 5 and oi_dq[0]["oi"] > 0:
+        idx_15 = max(0, len(oi_dq) - 15)
+        oi_prev = oi_dq[idx_15]["oi"]
+        if oi_prev > 0:
+            oi_15m_pct = round(((oi_now - oi_prev) / oi_prev) * 100, 2)
+
+    if dq and len(dq) >= 10:
+        cs = list(dq)
+        range_5m = max(x["high"] for x in cs[-5:]) - min(x["low"] for x in cs[-5:])
+        avg_range_1m = sum(x["high"] - x["low"] for x in cs) / len(cs)
+        compression = max(0.0, min(1.0, 1.0 - (range_5m / max(avg_range_1m * 5, 1e-8)))) * 35
+        oi_score = max(0.0, min(1.0, oi_15m_pct / 2.5)) * 40
+        funding_score = min(1.0, abs(st.get("funding", 0.0)) / 0.04) * 25
+        squeeze_score = round(compression + oi_score + funding_score)
+
+    st["oi_15m_pct"] = oi_15m_pct
+    st["squeeze_score"] = squeeze_score
 
 
 async def analyzer_loop():
