@@ -305,7 +305,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     st["spoof_count"] = len(spoofs)
     st["recent_spoofs"] = spoofs[-5:]
 
-        oi_now = st.get("oi_usd", 0.0)
+    oi_now = st.get("oi_usd", 0.0)
     oi_dq = oi_history.setdefault(key, deque(maxlen=60))
     now_min = int(now // 60)
     if oi_now > 0:
