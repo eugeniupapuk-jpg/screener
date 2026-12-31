@@ -839,18 +839,19 @@
     cb.addEventListener('wheel',()=>requestAnimationFrame(renderCanvas),{passive:true});
     cb.addEventListener('pointermove',e=>{if(e.buttons)requestAnimationFrame(renderCanvas);});
 
-    window.togSymMenu=e=>{
+        window.togSymMenu=e=>{
       if(e)e.stopPropagation();
       const dd=document.getElementById('symDd');
       if(!dd)return;
-      const open=!dd.classList.contains('open');
-      dd.classList.toggle('open',open);
+      const open=dd.style.display!=='flex';
+      dd.style.display=open?'flex':'none';
       if(open){
         const inp=document.getElementById('symSearch');
         if(inp){inp.value='';setTimeout(()=>inp.focus(),10);}
         renderSymMenu();
       }
     };
+
 
     function renderSymMenu(){
       const listEl=document.getElementById('symList');
