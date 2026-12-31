@@ -911,15 +911,7 @@
       const b=document.getElementById('bclip');
       if(b){b.classList.toggle('active',autoClip);b.textContent=autoClip?'Буфер: ВКЛ':'Буфер: ВЫКЛ';}
     };
-       setInterval(()=>{
-      fetch('http://127.0.0' + '.1:18555/ping').then(r=>{
-        const b=document.getElementById('bclip');
-        if(b && r.ok) b.textContent='⚡ Мост: ВКЛ';
-      }).catch(()=>{
-        const b=document.getElementById('bclip');
-        if(b && autoClip) b.textContent='Буфер: ВКЛ';
-      });
-    }, 5000);
+      
 
 
     function ren(){
@@ -989,7 +981,7 @@
               al._t=setTimeout(()=>{al.textContent='Алерт <= 0.2%';},2000);
             }
           }
-          fetch('http://127.0.0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:rawTicker,exchange:'BYBIT'})}).catch(()=>{});
+         
           ren();loadC(true);poll();
         };
         box.appendChild(card);
