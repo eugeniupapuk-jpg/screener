@@ -535,10 +535,11 @@
           });
         }
       }
-      if(showLiq && candlesData.length){
+                if(showLiq && candlesData.length){
         const curItem=items.find(x=>x.symbol===cur);
         const liqs=calcLiqClusters(candlesData, curItem?curItem.oi_usd:0);
         const maxLiqUsd=Math.max(...liqs.map(x=>x.usd),1);
+        const usedLiqY=new Array();
         liqs.forEach(lq=>{
           const y=cs.priceToCoordinate(lq.price);
           if(y===null||y<8||y>cv.height-8)return;
@@ -555,16 +556,21 @@
           ctx.lineTo(plotW, Math.round(y)+0.5);
           ctx.stroke();
 
-          const pDec=lq.price<0.01?6:lq.price<1?4:lq.price<100?3:2;
-          const lbl=`LIQ ${lq.lev}x (${lq.side==='SHORT'?'Шорты':'Лонги'}) ~${fmt(lq.usd)} @ ${lq.price.toFixed(pDec)}`;
-          ctx.font='600 10px sans-serif';
-          ctx.fillStyle=intensity>0.7?'#ffea00':'#ffb74d';
-          ctx.textAlign='left';
-          ctx.textBaseline='bottom';
-          ctx.fillText(lbl, 8, Math.round(y)-2);
+          if(!usedLiqY.some(uy=>Math.abs(uy-y)<16)){
+            usedLiqY.push(y);
+            const pDec=lq.price<0.01?6:lq.price<1?4:lq.price<100?3:2;
+            const lbl=`LIQ ${lq.lev}x (${lq.side==='SHORT'?'Шорты':'Лонги'}) ~${fmt(lq.usd)} @ ${lq.price.toFixed(pDec)}`;
+            ctx.font='600 10px sans-serif';
+            ctx.fillStyle=intensity>0.7?'#ffea00':'#ffb74d';
+            ctx.textAlign='left';
+            ctx.textBaseline='bottom';
+            ctx.fillText(lbl, 8, Math.round(y)-2);
+          }
           ctx.restore();
         });
       }
+
+
 
       const usedY=new Array();
       chartWalls
