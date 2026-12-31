@@ -305,7 +305,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
     st["spoof_count"] = len(spoofs)
     st["recent_spoofs"] = spoofs[-5:]
 
-    oi_now = st.get("oi_usd", 0.0)
+        oi_now = st.get("oi_usd", 0.0)
     oi_dq = oi_history.setdefault(key, deque(maxlen=60))
     now_min = int(now // 60)
     if oi_now > 0:
@@ -314,7 +314,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
         else:
             oi_dq.append({"min": now_min, "oi": oi_now})
 
-       oi_15m_pct = 0.0
+    oi_15m_pct = 0.0
     squeeze_score = 0
     if len(oi_dq) >= 5 and oi_dq[0]["oi"] > 0:
         idx_15 = max(0, len(oi_dq) - 15)
@@ -323,7 +323,6 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
             raw_pct = ((oi_now - oi_prev) / oi_prev) * 100
             if abs(raw_pct) <= 80.0:
                 oi_15m_pct = round(raw_pct, 2)
-
 
     if dq and len(dq) >= 10:
         cs = list(dq)
@@ -336,6 +335,7 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
 
     st["oi_15m_pct"] = oi_15m_pct
     st["squeeze_score"] = squeeze_score
+
 
 
 
