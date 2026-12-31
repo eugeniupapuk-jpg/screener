@@ -577,7 +577,7 @@
       `;
     }
 
-    function drawD(){
+       function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
       chartWalls=new Array();
       const it=items.find(x=>x.symbol===cur);
@@ -598,6 +598,66 @@
         .forEach(a=>{
           chartWalls.push({side:'ASK',price:a.price,usd:a.usd,bg:a.bg||0,life:a.life||0,big:a.usd>=mf*1.5||(a.life||0)>=180});
         });
+
+      bids
+        .filter(b=>b.usd>=mf&&(b.bg||0)>=mbg&&(b.dist||0)<=md&&(b.life||0)>=ml)
+        .sort((a,b)=>b.usd-a.usd)
+        .slice(0,3)
+        .forEach(b=>{
+          chartWalls.push({side:'BID',price:b.price,usd:b.usd,bg:b.bg||0,life:b.life||0,big:b.usd>=mf*1.5||(b.life||0)>=180});
+        });
+
+      renderCanvas();
+
+      const bp=it.bid_pressure||50;
+      document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);
+      document.getElementById('pb').style.width=bp+'%';
+
+      const onWallClick=price=>{
+        if(navigator.clipboard&&navigator.clipboard.writeText){
+          navigator.clipboard.writeText(String(price)).catch(()=>{});
+        }
+        const list=getDrawList();
+        const sameIdx=list.findIndex(d=>d.type==='hline'&&Math.abs(d.price-price)<1e-8);
+        let actionTxt='';
+        if(sameIdx>=0){
+          list.splice(sameIdx,1);
+          actionTxt='Уровень снят · Цена: '+price;
+        }else{
+          list.push({type:'hline',price,fromBook:true});
+          actionTxt='Скопировано и отмечено: '+price;
+        }
+        saveDraws();
+        syncUserLines();
+        const al=document.getElementById('alrt');
+        if(al){
+          al.textContent=actionTxt;
+          clearTimeout(al._t);
+          al._t=setTimeout(()=>{al.textContent='Алерт <= 0.2%';},2500);
+        }
+      };
+
+      const dl=document.getElementById('dl');dl.innerHTML='';
+      asks.slice().sort((a,b)=>b.price-a.price).forEach(a=>{
+        const d=document.createElement('div');
+        d.className='drow ask';
+        d.title='Клик: скопировать цену и поставить/снять уровень';
+        const bgStr=a.bg?' · ×'+a.bg:'';
+        d.textContent=a.price+' | '+fmt(a.usd)+' ('+a.dist+'%)'+bgStr+' · '+fmtL(a.life||0);
+        d.onclick=()=>onWallClick(a.price);
+        dl.appendChild(d);
+      });
+      const m=document.createElement('div');m.className='mid';m.textContent=it.price+' | FR:'+it.funding+'%';dl.appendChild(m);
+      bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>{
+        const d=document.createElement('div');
+        d.className='drow bid';
+        d.title='Клик: скопировать цену и поставить/снять уровень';
+        const bgStr=b.bg?' · ×'+b.bg:'';
+        d.textContent=b.price+' | '+fmt(b.usd)+' ('+b.dist+'%)'+bgStr+' · '+fmtL(b.life||0);
+        d.onclick=()=>onWallClick(b.price);
+        dl.appendChild(d);
+      });
+    }
 
       bids
         .filter(b=>b.usd>=mf&&(b.bg||0)>=mbg&&(b.dist||0)<=md&&(b.life||0)>=ml)
