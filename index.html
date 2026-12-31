@@ -484,7 +484,7 @@
       requestAnimationFrame(()=>{resizeChart();drawD();});
     }
 
-    async function loadLead(resetScale=false){
+       async function loadLead(resetScale=false){
       if(!splitMode)return;
       const sel=document.getElementById('leadSel');
       if(sel)sel.value=leadCur;
@@ -632,6 +632,7 @@
       if(fm==='old')return (x.wall_life||0)>=1800;
       return true;
     }
+
     setInterval(updateHud,1000);
     syncTfUI();
     applySplitState();
