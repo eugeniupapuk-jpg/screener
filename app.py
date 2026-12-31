@@ -35,8 +35,9 @@ BAD_PREFIXES = (
     "PLTR", "INTC", "QCOM", "MU", "ORCL", "CRM", "UBER", "DIS", "PYPL", "SQ", "SHOP",
     "SNOW", "BA", "CAT", "GE", "JPM", "V", "MA", "WMT", "KO", "PEP", "MCD", "NKE",
     "XOM", "CVX", "PFE", "JNJ", "UNH", "LLY", "USDC", "FDUSD", "USDE", "TUSD", "BUSD",
-    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI",    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI",
-    "SPCX", "EWY", "SNDK", "SKHYNIX"
+    "EUR", "RLUSD", "USD1", "USDP", "DAI", "PAXG", "XAUT", "AEUR", "EURI",
+    "SPCX", "EWY", "SNDK", "SKHY", "DRAM", "SAMSUNG", "CRCL", "IBM", "TQQQ", "SQQQ"
+)
 
 )
 
