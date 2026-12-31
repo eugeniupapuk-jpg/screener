@@ -4,194 +4,261 @@
   <meta charset="utf-8">
   <title>BYBIT FUTURES SCREENER</title>
   <link rel="icon" href="data:,">
-  <script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    body{background:#14141D;color:#d1d4dc;font-family:sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-    .top{height:46px;background:#191A26;border-bottom:1px solid #282A3A;display:flex;align-items:center;padding:0 10px;gap:5px;font-size:12px}
-    .sym-wrap{position:relative;display:flex;align-items:center}
-    .sym{font-size:14px;font-weight:700;color:#fff;min-width:112px;cursor:pointer;padding:4px 7px;border-radius:4px;display:flex;align-items:center;justify-content:space-between;gap:5px;user-select:none;transition:background .12s}
-    .sym:hover{background:#222436}
-    .sym::after{content:'▾';font-size:11px;color:#848e9c}
-    .sym-dd{display:none;position:absolute;top:36px;left:0;width:230px;max-height:380px;background:#191A26;border:1px solid #2F3248;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:100;flex-direction:column;overflow:hidden}
-    .sym-dd.open{display:flex}
-    .sym-search{width:100%;background:#12131C;border:none;border-bottom:1px solid #282A3A;color:#fff;padding:8px 10px;font-size:12px;outline:none}
-    .sym-list{flex:1;overflow-y:auto}
-    .sym-item{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #1F2130}
-    .sym-item:hover,.sym-item.active{background:#222436}
-    .sym-item.active{border-left:3px solid #2962ff;font-weight:700}
-    .btn{background:#222436;border:1px solid #2F3248;color:#d1d4dc;padding:4px 7px;border-radius:4px;cursor:pointer;font-weight:600;white-space:nowrap}
-    .btn:hover{background:#2b2e45}
+    body{background:#101218;color:#d1d4dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+    .top{height:40px;background:#161922;border-bottom:1px solid #242836;display:flex;align-items:center;padding:0 10px;gap:6px;font-size:12px}
+    .logo{font-weight:800;color:#fff;letter-spacing:.4px;margin-right:4px;display:flex;align-items:center;gap:5px}
+    .logo span{color:#2962ff}
+    .btn{background:#1E2230;border:1px solid #2B3042;color:#b2b5be;padding:3px 8px;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;transition:all .12s}
+    .btn:hover{background:#262B3D;color:#fff}
     .btn.active{background:#2962ff;color:#fff;border-color:#2962ff}
     .btn-snd.active{background:#ff9800;color:#000;border-color:#ff9800}
-    .tf-group{display:flex;align-items:center;gap:2px;background:#12131C;padding:2px;border-radius:5px;border:1px solid #282A3A}
-    .tf-btn{background:transparent;border:none;color:#848e9c;padding:3px 6px;border-radius:3px;cursor:pointer;font-weight:700;font-size:11px}
-    .tf-btn:hover{color:#fff;background:#222436}
-    .tf-btn.active{background:#2962ff;color:#fff}
-    .tf-sel{background:transparent;border:none;color:#848e9c;padding:3px 4px;border-radius:3px;cursor:pointer;font-weight:700;font-size:11px;outline:none}
-    .tf-sel.active{background:#2962ff;color:#fff}
-    .tf-sel option{background:#191A26;color:#d1d4dc;font-weight:600}
-    .flt{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:11px}
-    .flt input{background:#222436;border:1px solid #2F3248;color:#fff;padding:4px 5px;border-radius:4px}
+    .flt{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:#848e9c}
+    .flt label{display:flex;align-items:center;gap:3px}
+    .flt input{background:#101218;border:1px solid #2B3042;color:#fff;padding:3px 5px;border-radius:4px;font-size:11px}
+
     .main{flex:1;display:flex;overflow:hidden;position:relative}
-    .tv-tools{width:38px;background:#191A26;border-right:1px solid #282A3A;display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:6px;z-index:10;user-select:none}
-    .tbtn{width:28px;height:28px;background:transparent;border:1px solid transparent;color:#848e9c;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
-    .tbtn:hover{background:#222436;color:#fff}
+
+    /* ЛЕВАЯ КОЛОНКА: Компактные карточки плотностей */
+    .left-panel{width:305px;background:#13161F;border-right:1px solid #242836;display:flex;flex-direction:column;flex-shrink:0}
+    .lp-head{padding:8px 10px;background:#161922;border-bottom:1px solid #242836}
+    .lp-title-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+    .lp-title{font-weight:700;font-size:13px;color:#fff;display:flex;align-items:center;gap:6px}
+    .lp-sort{display:flex;align-items:center;gap:4px}
+    .lp-sel{background:#1E2230;border:1px solid #2B3042;color:#d1d4dc;font-size:11px;padding:2px 5px;border-radius:4px;outline:none;cursor:pointer}
+    .lp-dir{background:#1E2230;border:1px solid #2B3042;color:#2962ff;font-size:10px;padding:2px 6px;border-radius:4px;cursor:pointer;font-weight:700}
+    .lp-stats{font-size:11px;color:#848e9c}
+    .lp-stats b{color:#2962ff;font-weight:600}
+    .wlist{flex:1;overflow-y:auto}
+    .wcard{padding:7px 10px;border-bottom:1px solid #1C202C;cursor:pointer;transition:background .1s;display:flex;flex-direction:column;gap:4px}
+    .wcard:hover{background:#1B1F2B}
+    .wcard.sel{background:#202638;border-left:3px solid #2962ff;padding-left:7px}
+    .wcard.hot{background:rgba(255,152,0,0.12)}
+    .wc-r1,.wc-r2{display:flex;align-items:center;justify-content:space-between;gap:6px}
+    .wc-sym-box{display:flex;align-items:center;gap:6px}
+    .wc-bar{width:3px;height:13px;border-radius:2px}
+    .wc-bar.bid{background:#089981}
+    .wc-bar.ask{background:#f23645}
+    .wc-sym{font-weight:700;font-size:12px;color:#fff}
+    .wc-ex{font-size:10px;color:#6c7586}
+    .wc-right1{display:flex;align-items:center;gap:8px}
+    .wc-life{font-weight:700;font-size:11px;color:#d1d4dc;min-width:42px;text-align:right}
+    .wc-vals{display:flex;align-items:center;gap:5px;font-size:11px}
+    .wc-usd{font-weight:700;color:#fff}
+    .wc-bg{font-weight:700;padding:1px 4px;border-radius:3px;font-size:10px;color:#848e9c;background:#1C202C}
+    .wc-bg.mid{color:#ffeb3b;background:rgba(255,235,59,0.12)}
+    .wc-bg.high{color:#ff9800;background:rgba(255,152,0,0.16)}
+    .wc-bg.mega{color:#ff1744;background:rgba(255,23,68,0.2)}
+    .wc-dist{color:#848e9c;font-size:11px}
+    .wc-eat{color:#848e9c;font-size:11px}
+    .bars{display:flex;align-items:flex-end;gap:1.5px;height:10px}
+    .bars i{width:2px;background:#2A2F40;border-radius:1px;display:block}
+    .bars i:nth-child(1){height:3px}.bars i:nth-child(2){height:5px}.bars i:nth-child(3){height:7px}.bars i:nth-child(4){height:9px}.bars i:nth-child(5){height:10px}
+    .bars.bid i.on{background:#089981}
+    .bars.ask i.on{background:#f23645}
+
+    /* ЦЕНТРАЛЬНАЯ ОБЛАСТЬ: Шапка графика + Инструменты + График */
+    .center-panel{flex:1;min-width:0;display:flex;flex-direction:column;background:#101218}
+    .chart-top{height:34px;background:#13161F;border-bottom:1px solid #242836;display:flex;align-items:center;padding:0 10px;gap:8px;font-size:12px}
+    .sym-wrap{position:relative}
+    .sym{font-weight:700;color:#fff;cursor:pointer;padding:2px 6px;border-radius:4px;display:flex;align-items:center;gap:4px}
+    .sym:hover{background:#1E2230}
+    .sym::after{content:'▾';font-size:10px;color:#848e9c}
+    .sym-dd{display:none;position:absolute;top:28px;left:0;width:220px;max-height:360px;background:#161922;border:1px solid #2B3042;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.65);z-index:100;flex-direction:column;overflow:hidden}
+    .sym-dd.open{display:flex}
+    .sym-search{width:100%;background:#101218;border:none;border-bottom:1px solid #242836;color:#fff;padding:7px 9px;font-size:12px;outline:none}
+    .sym-list{flex:1;overflow-y:auto}
+    .sym-item{display:flex;justify-content:space-between;padding:6px 10px;font-size:11px;cursor:pointer;border-bottom:1px solid #1C202C}
+    .sym-item:hover,.sym-item.active{background:#202638}
+    .ct-pct{font-weight:700;font-size:11px}
+    .tf-group{display:flex;align-items:center;gap:2px;margin-left:6px}
+    .tf-btn{background:transparent;border:none;color:#848e9c;padding:2px 6px;border-radius:3px;cursor:pointer;font-weight:700;font-size:11px}
+    .tf-btn:hover{color:#fff;background:#1E2230}
+    .tf-btn.active{color:#2962ff;background:rgba(41,98,255,0.15)}
+    .tf-sel{background:transparent;border:none;color:#848e9c;font-size:11px;font-weight:700;cursor:pointer;outline:none}
+    .tf-sel.active{color:#2962ff}
+    .tf-sel option{background:#161922;color:#d1d4dc}
+    .ct-actions{margin-left:auto;display:flex;align-items:center;gap:4px}
+
+    .chart-body{flex:1;display:flex;overflow:hidden;position:relative}
+    .tv-tools{width:34px;background:#13161F;border-right:1px solid #242836;display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:5px;user-select:none}
+    .tbtn{width:26px;height:26px;background:transparent;border:none;color:#848e9c;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px}
+    .tbtn:hover{background:#1E2230;color:#fff}
     .tbtn.active{background:#2962ff;color:#fff}
-    .tsep{width:22px;height:1px;background:#282A3A;margin:2px 0}
+    .tsep{width:18px;height:1px;background:#242836;margin:2px 0}
+
     .charts-area{flex:1;min-width:0;display:flex;height:100%;position:relative}
-    .lead-wrap{width:38%;min-width:0;position:relative;height:100%;border-right:2px solid #282A3A;display:none}
+    .lead-wrap{width:38%;min-width:0;position:relative;height:100%;border-right:2px solid #242836;display:none}
     .charts-area.split .lead-wrap{display:block}
     #lead-chart{width:100%;height:100%}
-    .lead-bar{position:absolute;left:10px;top:8px;z-index:15;display:flex;align-items:center;gap:6px;background:rgba(20,20,29,0.85);border:1px solid #2F3248;padding:3px 8px;border-radius:4px;font-size:11px}
+    .lead-bar{position:absolute;left:8px;top:8px;z-index:15;display:flex;align-items:center;gap:5px;background:rgba(16,18,24,0.85);border:1px solid #2B3042;padding:2px 7px;border-radius:4px;font-size:11px}
     .lead-sel{background:transparent;border:none;color:#fff;font-weight:700;font-size:11px;outline:none;cursor:pointer}
-    .lead-sel option{background:#191A26;color:#fff}
+    .lead-sel option{background:#161922;color:#fff}
     .chart-wrap{flex:1;min-width:0;position:relative;height:100%}
     #chart{width:100%;height:100%}
     #draw-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
-    .hud-col{position:absolute;left:10px;top:8px;display:flex;flex-direction:column;gap:3px;background:rgba(20,20,29,0.72);backdrop-filter:blur(4px);border:1px solid rgba(47,50,72,0.55);padding:6px 10px;border-radius:5px;pointer-events:none;z-index:12;font-size:11px;line-height:1.35}
+
+    .hud-col{position:absolute;left:10px;top:8px;display:flex;flex-direction:column;gap:2px;background:rgba(16,18,24,0.72);backdrop-filter:blur(4px);border:1px solid rgba(43,48,66,0.5);padding:6px 9px;border-radius:5px;pointer-events:none;z-index:12;font-size:11px;line-height:1.35}
     .hud-row{display:flex;justify-content:space-between;gap:14px}
     .hud-k{color:#848e9c}
     .hud-v{font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
-    .dens{width:265px;background:#161722;border-left:1px solid #282A3A;display:flex;flex-direction:column;font-size:11px}
-    .dh{padding:8px;background:#1F2130;border-bottom:1px solid #282A3A;font-weight:700}
-    .pbar{height:6px;display:flex;background:#f23645;margin-top:5px}
+
+    /* ПРАВАЯ КОЛОНКА: Стакан плотностей выбранной монеты */
+    .dens{width:235px;background:#13161F;border-left:1px solid #242836;display:flex;flex-direction:column;font-size:11px;flex-shrink:0}
+    .dh{padding:7px 9px;background:#161922;border-bottom:1px solid #242836;font-weight:700;color:#fff}
+    .pbar{height:4px;display:flex;background:#f23645;margin-top:5px;border-radius:2px;overflow:hidden}
     .pbid{background:#089981;height:100%}
     .dlist{flex:1;overflow-y:auto}
-    .drow{display:flex;justify-content:space-between;padding:4px 8px;border-bottom:1px solid #202232;white-space:nowrap;cursor:pointer;transition:background .12s}
-    .drow:hover{background:#222436}
+    .drow{display:flex;justify-content:space-between;padding:4px 8px;border-bottom:1px solid #1C202C;white-space:nowrap;cursor:pointer}
+    .drow:hover{background:#1E2230}
     .ask{color:#f23645}.bid{color:#089981}
-    .mid{background:#222436;text-align:center;padding:5px;font-weight:700;border-top:1px solid #2962ff;border-bottom:1px solid #2962ff}
-    .side{width:595px;background:#191A26;border-left:1px solid #282A3A;display:flex;flex-direction:column}
-    .tw{flex:1;overflow-y:auto}
-    table{width:100%;border-collapse:collapse;font-size:12px}
-    th{position:sticky;top:0;background:#222436;color:#848e9c;text-align:right;padding:8px 5px;cursor:pointer;white-space:nowrap}
-    th:first-child,td:first-child{text-align:left;padding-left:8px}
-    th:last-child,td:last-child{padding-right:10px}
-    td{padding:7px 5px;text-align:right;border-bottom:1px solid #202232;cursor:pointer;white-space:nowrap}
-    tr:hover{background:#222436}tr.sel{background:#2A2D42;border-left:3px solid #2962ff}tr.hot{background:rgba(255,152,0,.18)}
-    .bg-mid{color:#ffeb3b;font-weight:700}
-    .bg-high{color:#ff9800;font-weight:700;background:rgba(255,152,0,0.14);border-radius:3px}
-    .bg-mega{color:#ff1744;font-weight:700;background:rgba(255,23,68,0.18);border-radius:3px}
-    .sb{padding:6px 10px;font-size:11px;color:#848e9c;background:#12131C;display:flex;justify-content:space-between}
-    #hm{display:none;position:absolute;inset:0;background:#101118;z-index:20;padding:8px;overflow-y:auto;flex-wrap:wrap;align-content:flex-start;gap:5px}
+    .mid{background:#1C202C;text-align:center;padding:5px;font-weight:700;color:#fff;border-top:1px solid #2962ff;border-bottom:1px solid #2962ff}
+    .sb{padding:5px 9px;font-size:10px;color:#848e9c;background:#101218;border-top:1px solid #242836;display:flex;justify-content:space-between}
+
+    #hm{display:none;position:absolute;inset:0;background:#101218;z-index:20;padding:8px;overflow-y:auto;flex-wrap:wrap;align-content:flex-start;gap:5px}
     .tile{border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;color:#fff;border:1px solid rgba(255,255,255,.12)}
-    body.fs .dens,body.fs .side{display:none!important}
+    body.fs .left-panel,body.fs .dens{display:none!important}
   </style>
 </head>
 <body>
   <div class="top">
-    <div class="sym-wrap">
-      <div class="sym" id="sym" onclick="togSymMenu(event)" title="Выбрать монету из списка">BTCUSDT:BY</div>
-      <div class="sym-dd" id="symDd">
-        <input class="sym-search" id="symSearch" placeholder="Поиск монеты (BTC, SOL...)" oninput="renderSymMenu()" onclick="event.stopPropagation()">
-        <div class="sym-list" id="symList"></div>
-      </div>
-    </div>
-    <div class="tf-group">
-      <button class="tf-btn" data-tf="15s" onclick="setTf('15s')">15s</button>
-      <button class="tf-btn" data-tf="1" onclick="setTf('1')">1m</button>
-      <button class="tf-btn active" data-tf="5" onclick="setTf('5')">5m</button>
-      <button class="tf-btn" data-tf="15" onclick="setTf('15')">15m</button>
-      <button class="tf-btn" data-tf="60" onclick="setTf('60')">1H</button>
-      <select class="tf-sel" id="tfSel" onchange="setTf(this.value)" title="Другие таймфреймы">
-        <option value="" disabled selected>▾</option>
-        <option value="30s">30s</option>
-        <option value="3">3m</option>
-        <option value="30">30m</option>
-        <option value="120">2H</option>
-        <option value="240">4H</option>
-        <option value="360">6H</option>
-        <option value="720">12H</option>
-        <option value="D">1D</option>
-        <option value="W">1W</option>
-      </select>
-    </div>
+    <div class="logo">BYBIT <span>SCREENER</span></div>
     <button class="btn active" id="m1" onclick="setM('all',this)">Все</button>
     <button class="btn" id="m2" onclick="setM('inplay',this)">В игре</button>
     <button class="btn" id="m3" onclick="setM('spike',this)">Объём</button>
     <button class="btn" id="m4" onclick="setM('old',this)">Стоят &gt;30м</button>
     <button class="btn" id="bm" onclick="togMap()">Карта</button>
-    <button class="btn" id="bsplit" onclick="togSplit()" title="Режим 2 графиков (поводырь + монета)">⊞ 2 графика</button>
     <button class="btn btn-snd" id="bsnd" onclick="togSnd()">Звук: ВЫКЛ</button>
-    <button class="btn" id="bfs" title="На весь экран (F)">⛶</button>
     <div class="flt">
-      Мин$: <input id="minW" type="number" value="150000" style="width:65px">
-      ×Фон: <input id="minBg" type="number" value="0" step="1" style="width:40px" title="Минимальный множитель к фону стакана">
-      Дист%: <input id="maxD" type="number" value="2.5" step="0.1" style="width:44px">
-      Разъед(м): <input id="minE" type="number" value="0" style="width:38px">
-      Жизнь(с): <input id="minL" type="number" value="0" style="width:42px">
-      <input id="q" placeholder="Поиск" style="width:52px">
+      <label>Мин$: <input id="minW" type="number" value="150000" style="width:64px"></label>
+      <label>×Фон: <input id="minBg" type="number" value="0" step="1" style="width:40px" title="Множитель к фону"></label>
+      <label>Дист%: <input id="maxD" type="number" value="2.5" step="0.1" style="width:44px"></label>
+      <label>Разъед(м): <input id="minE" type="number" value="0" style="width:38px"></label>
+      <label>Жизнь(с): <input id="minL" type="number" value="0" style="width:42px"></label>
+      <input id="q" placeholder="Поиск" style="width:68px">
     </div>
   </div>
 
   <div class="main">
-    <div class="tv-tools">
+    <!-- Левая компактная панель плотностей (как в ScalpX) -->
+    <div class="left-panel" style="width:270px;background:#131520;border-right:1px solid #242836;display:flex;flex-direction:column;flex-shrink:0">
+      <div style="padding:8px 10px;border-bottom:1px solid #242836;background:#181B28">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-weight:700;font-size:13px;color:#fff">● Плотности</span>
+          <div style="display:flex;gap:4px">
+            <button class="btn" onclick="srt('wall_usd')" title="Сортировка по объёму стены">$</button>
+            <button class="btn" onclick="srt('wall_bg')" title="Сортировка по ×Фон">×Ф</button>
+            <button class="btn" onclick="srt('wall_dist')" title="Сортировка по дистанции">%</button>
+          </div>
+        </div>
+        <div id="st" style="font-size:11px;color:#848e9c;margin-top:4px">Загрузка...</div>
+      </div>
+      <div id="wall-cards" style="flex:1;overflow-y:auto"></div>
+      <div class="sb">
+        <span>Bybit Futures</span>
+        <span id="alrt">Алерт &lt;= 0.2%</span>
+      </div>
+    </div>
+
+    <!-- Вертикальная панель инструментов -->
+    <div class="tv-tools" style="width:36px;background:#161924;border-right:1px solid #242836;display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:6px;user-select:none;flex-shrink:0">
       <button class="tbtn active" id="t-cursor" onclick="setTool('cursor')" title="Курсор / Перекрестие">✛</button>
       <button class="tbtn" id="t-hline" onclick="setTool('hline')" title="Горизонтальный уровень">―</button>
       <button class="tbtn" id="t-trend" onclick="setTool('trend')" title="Трендовая линия">╱</button>
       <button class="tbtn" id="t-ruler" onclick="setTool('ruler')" title="Линейка (% и бары)">📏</button>
-      <div class="tsep"></div>
+      <div style="width:20px;height:1px;background:#242836;margin:2px 0"></div>
       <button class="tbtn active" id="t-vol" onclick="togVol()" title="Объёмы">📊</button>
       <button class="tbtn" onclick="resetChartScale()" title="Автомасштаб">⟲</button>
       <button class="tbtn" onclick="clearUserDraws()" title="Удалить рисунки">🗑</button>
     </div>
 
-    <div class="charts-area" id="chartsArea">
-      <div class="lead-wrap" id="leadWrap">
-        <div class="lead-bar">
-          <span style="color:#848e9c">Поводырь:</span>
-          <select class="lead-sel" id="leadSel" onchange="setLead(this.value)">
-            <option value="BTCUSDT:BY">BTCUSDT</option>
-            <option value="ETHUSDT:BY">ETHUSDT</option>
-            <option value="SOLUSDT:BY">SOLUSDT</option>
-          </select>
-          <span id="leadPct" style="font-weight:700">0%</span>
+    <!-- Центральный график -->
+    <div class="charts-area" id="chartsArea" style="flex:1;min-width:0;display:flex;flex-direction:column;height:100%;position:relative">
+      <!-- Верхняя шапка графика -->
+      <div style="height:36px;background:#161924;border-bottom:1px solid #242836;display:flex;align-items:center;padding:0 10px;gap:8px;font-size:12px">
+        <div style="position:relative">
+          <div id="sym" onclick="togSymMenu(event)" style="font-weight:700;font-size:13px;color:#fff;cursor:pointer;padding:3px 7px;border-radius:4px;background:#1E2230">BTCUSDT:BY ▾</div>
+          <div id="symDd" style="display:none;position:absolute;top:30px;left:0;width:230px;max-height:360px;background:#161924;border:1px solid #2F3248;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:100;flex-direction:column;overflow:hidden">
+            <input id="symSearch" placeholder="Поиск монеты (BTC, SOL...)" oninput="renderSymMenu()" onclick="event.stopPropagation()" style="width:100%;background:#101218;border:none;border-bottom:1px solid #242836;color:#fff;padding:7px 9px;font-size:12px;outline:none">
+            <div id="symList" style="flex:1;overflow-y:auto"></div>
+          </div>
         </div>
-        <div id="lead-chart"></div>
+        <span id="hdr-pct" style="font-weight:700">0.00%</span>
+        <div style="display:flex;gap:2px;background:#101218;padding:2px;border-radius:4px;border:1px solid #242836;margin-left:6px">
+          <button class="tf-btn" data-tf="15s" onclick="setTf('15s')">15s</button>
+          <button class="tf-btn" data-tf="1" onclick="setTf('1')">1m</button>
+          <button class="tf-btn active" data-tf="5" onclick="setTf('5')">5m</button>
+          <button class="tf-btn" data-tf="15" onclick="setTf('15')">15m</button>
+          <button class="tf-btn" data-tf="60" onclick="setTf('60')">1H</button>
+          <button class="tf-btn" data-tf="240" onclick="setTf('240')">4H</button>
+          <button class="tf-btn" data-tf="D" onclick="setTf('D')">1D</button>
+        </div>
+        <button class="btn" id="bsplit" onclick="togSplit()" style="margin-left:auto" title="Режим 2 графиков">⊞ 2 графика</button>
+        <button class="btn" id="bfs" title="На весь экран (F)">⛶</button>
       </div>
 
-      <div class="chart-wrap" id="cw">
-        <div class="hud-col" id="chart-hud" style="display:none"></div>
-        <div id="chart"></div>
-        <canvas id="draw-cv"></canvas>
+      <!-- Рабочая область графиков -->
+      <div style="flex:1;min-height:0;display:flex;position:relative">
+        <div id="leadWrap" style="width:38%;min-width:0;position:relative;height:100%;border-right:2px solid #242836;display:none">
+          <div style="position:absolute;left:10px;top:8px;z-index:15;display:flex;align-items:center;gap:6px;background:rgba(16,18,24,0.85);border:1px solid #2F3248;padding:3px 8px;border-radius:4px;font-size:11px">
+            <span style="color:#848e9c">Поводырь:</span>
+            <select id="leadSel" onchange="setLead(this.value)" style="background:transparent;border:none;color:#fff;font-weight:700;font-size:11px;outline:none;cursor:pointer">
+              <option value="BTCUSDT:BY" style="background:#161924">BTCUSDT</option>
+              <option value="ETHUSDT:BY" style="background:#161924">ETHUSDT</option>
+              <option value="SOLUSDT:BY" style="background:#161924">SOLUSDT</option>
+            </select>
+            <span id="leadPct" style="font-weight:700">0%</span>
+          </div>
+          <div id="lead-chart" style="width:100%;height:100%"></div>
+        </div>
+
+        <div id="cw" style="flex:1;min-width:0;position:relative;height:100%">
+          <div id="chart-hud" style="display:none;position:absolute;left:10px;top:8px;flex-direction:column;gap:3px;background:rgba(16,18,24,0.75);backdrop-filter:blur(4px);border:1px solid rgba(47,50,72,0.55);padding:6px 10px;border-radius:5px;pointer-events:none;z-index:12;font-size:11px;line-height:1.35"></div>
+          <div id="chart" style="width:100%;height:100%"></div>
+          <canvas id="draw-cv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5"></canvas>
+        </div>
       </div>
     </div>
 
-    <div class="dens">
-      <div class="dh">
-        Стакан плотностей · Давление: <span id="pt">50/50</span>
-        <div class="pbar"><div class="pbid" id="pb" style="width:50%"></div></div>
+    <!-- Правая панель стакана плотностей -->
+    <div class="dens" style="width:245px;background:#131520;border-left:1px solid #242836;display:flex;flex-direction:column;font-size:11px;flex-shrink:0">
+      <div style="padding:8px;background:#181B28;border-bottom:1px solid #242836;font-weight:700">
+        Стакан · Давление: <span id="pt">50/50</span>
+        <div style="height:5px;display:flex;background:#f23645;margin-top:5px;border-radius:2px;overflow:hidden">
+          <div id="pb" style="background:#089981;height:100%;width:50%"></div>
+        </div>
       </div>
-      <div class="dlist" id="dl"></div>
-    </div>
-
-    <div class="side">
-      <div class="tw">
-        <table>
-          <thead>
-            <tr>
-              <th onclick="srt('symbol')">Монета</th>
-              <th onclick="srt('pct24h')">24ч%</th>
-              <th onclick="srt('vol_idx_1m')">Объём</th>
-              <th onclick="srt('wall_usd')">Плотность</th>
-              <th onclick="srt('wall_bg')">×Фон</th>
-              <th onclick="srt('eat_min')">Разъед</th>
-              <th onclick="srt('wall_dist')">Дист%</th>
-              <th onclick="srt('wall_life')">Жизнь</th>
-            </tr>
-          </thead>
-          <tbody id="tb"></tbody>
-        </table>
-      </div>
-      <div class="sb">
-        <span id="st">Загрузка...</span>
-        <span id="alrt">Алерт &lt;= 0.2%</span>
-      </div>
+      <div id="dl" style="flex:1;overflow-y:auto"></div>
     </div>
 
     <div id="hm"></div>
   </div>
+
+  <style>
+    .tf-btn{background:transparent;border:none;color:#848e9c;padding:2px 6px;border-radius:3px;cursor:pointer;font-weight:700;font-size:11px}
+    .tf-btn:hover{color:#fff;background:#1E2230}
+    .tf-btn.active{background:#2962ff;color:#fff}
+    .tbtn{width:26px;height:26px;background:transparent;border:1px solid transparent;color:#848e9c;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+    .tbtn:hover{background:#1E2230;color:#fff}
+    .tbtn.active{background:#2962ff;color:#fff}
+    .wcard{padding:8px 10px;border-bottom:1px solid #1C202C;cursor:pointer;transition:background .12s;display:flex;justify-content:space-between;align-items:center}
+    .wcard:hover{background:#1B1F2E}
+    .wcard.sel{background:#22273A;border-left:3px solid #2962ff}
+    .wcard.hot{background:rgba(255,152,0,0.12)}
+    .wbar{display:inline-flex;gap:2px;align-items:flex-end;height:11px}
+    .wbar span{width:2.5px;background:#2C3144;border-radius:1px}
+    .wbar span:nth-child(1){height:4px}
+    .wbar span:nth-child(2){height:6px}
+    .wbar span:nth-child(3){height:8px}
+    .wbar span:nth-child(4){height:11px}
+    .wbar.bid span.on{background:#089981}
+    .wbar.ask span.on{background:#f23645}
+    .hud-row{display:flex;justify-content:space-between;gap:14px}
+    .hud-k{color:#848e9c}
+    .hud-v{font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+  </style>
 
   <script>
     let cur=localStorage.getItem('tv_cur')||'BTCUSDT:BY';
@@ -206,11 +273,11 @@
 
     const cb=document.getElementById('chart'),cv=document.getElementById('draw-cv'),ctx=cv.getContext('2d');
     const ch=LightweightCharts.createChart(cb,{
-      layout:{backgroundColor:'#14141D',textColor:'#d1d4dc'},
-      grid:{vertLines:{color:'#1F2130'},horzLines:{color:'#1F2130'}},
+      layout:{backgroundColor:'#101218',textColor:'#d1d4dc'},
+      grid:{vertLines:{color:'#191D28'},horzLines:{color:'#191D28'}},
       crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
-      rightPriceScale:{borderColor:'#282A3A'},
-      timeScale:{borderColor:'#282A3A',timeVisible:true,secondsVisible:true}
+      rightPriceScale:{borderColor:'#242836'},
+      timeScale:{borderColor:'#242836',timeVisible:true,secondsVisible:true}
     });
     const cs=ch.addCandlestickSeries({upColor:'#089981',downColor:'#f23645',borderVisible:false,wickUpColor:'#089981',wickDownColor:'#f23645'});
     const vs=ch.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol'});
@@ -218,11 +285,11 @@
 
     const lcb=document.getElementById('lead-chart');
     const lch=LightweightCharts.createChart(lcb,{
-      layout:{backgroundColor:'#14141D',textColor:'#d1d4dc'},
-      grid:{vertLines:{color:'#1F2130'},horzLines:{color:'#1F2130'}},
+      layout:{backgroundColor:'#101218',textColor:'#d1d4dc'},
+      grid:{vertLines:{color:'#191D28'},horzLines:{color:'#191D28'}},
       crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
-      rightPriceScale:{borderColor:'#282A3A'},
-      timeScale:{borderColor:'#282A3A',timeVisible:true,secondsVisible:true}
+      rightPriceScale:{borderColor:'#242836'},
+      timeScale:{borderColor:'#242836',timeVisible:true,secondsVisible:true}
     });
     const lcs=lch.addCandlestickSeries({upColor:'#089981',downColor:'#f23645',borderVisible:false,wickUpColor:'#089981',wickDownColor:'#f23645'});
 
@@ -271,9 +338,9 @@
     window.clearUserDraws=()=>{draws[cur]=new Array();draft=null;rulerBox=null;saveDraws();syncUserLines();renderCanvas()};
 
     function applySplitState(){
-      const area=document.getElementById('chartsArea');
+      const lw=document.getElementById('leadWrap');
       const btn=document.getElementById('bsplit');
-      if(area)area.classList.toggle('split',splitMode);
+      if(lw)lw.style.display=splitMode?'block':'none';
       if(btn)btn.classList.toggle('active',splitMode);
       localStorage.setItem('tv_split',splitMode?'1':'0');
       requestAnimationFrame(()=>{
@@ -360,11 +427,7 @@
           if(candlesData[i].low<lo24)lo24=candlesData[i].low;
         }
         if(hi24>0&&lo24<Infinity&&hi24>lo24){
-          const levels=Array.of(
-            {price:hi24,label:'Max 24h '+hi24},
-            {price:lo24,label:'Min 24h '+lo24}
-          );
-          levels.forEach(lv=>{
+          Array.of({price:hi24,label:'Max 24h '+hi24},{price:lo24,label:'Min 24h '+lo24}).forEach(lv=>{
             const y=cs.priceToCoordinate(lv.price);
             if(y===null||y<6||y>cv.height-6)return;
             ctx.save();
@@ -423,7 +486,7 @@
           ctx.restore();
         });
 
-           const list=getDrawList().filter(d=>d.type==='trend');
+      const list=getDrawList().filter(d=>d.type==='trend');
       if(draft&&draft.type==='trend')list.push(draft);
       list.forEach(tr=>{
         const a=ptToXY(tr.p1),b=ptToXY(tr.p2);
@@ -433,7 +496,7 @@
         if(Math.abs(dx)>1){const endX=dx>0?cv.width:0;ctx.lineTo(endX,a.y+dy*((endX-a.x)/dx));}
         else{ctx.lineTo(b.x,b.y);}
         ctx.stroke();
-        Array.of(a,b).forEach(p=>{ctx.fillStyle='#14141D';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();ctx.stroke();});
+        Array.of(a,b).forEach(p=>{ctx.fillStyle='#101218';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();ctx.stroke();});
         ctx.restore();
       });
 
@@ -460,9 +523,7 @@
     }
 
     const fmt=v=>v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+v;
-
-    const fmt=v=>v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+v;
-    const fmtL=sec=>sec>=3600?'⏳ '+Math.floor(sec/3600)+'ч '+Math.floor((sec%3600)/60)+'м':sec>=60?Math.floor(sec/60)+'м '+(sec%60)+'с':sec+'с';
+    const fmtL=sec=>sec>=3600?Math.floor(sec/3600)+'ч '+Math.floor((sec%3600)/60)+'м':sec>=60?Math.floor(sec/60)+'м '+(sec%60)+'с':sec+'с';
     function beep(isBid){if(!snd)return;try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=isBid?880:580;g.gain.setValueAtTime(0.12,actx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.25);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+0.25)}catch(e){}}
     window.togSnd=()=>{snd=!snd;const b=document.getElementById('bsnd');b.classList.toggle('active',snd);b.textContent=snd?'Звук: ВКЛ':'Звук: ВЫКЛ';if(snd)beep(true)};
 
@@ -474,7 +535,7 @@
     }
 
     async function loadC(resetScale=false){
-      document.getElementById('sym').textContent=cur;
+      document.getElementById('sym').textContent=cur+' ▾';
       localStorage.setItem('tv_cur',cur);
       localStorage.setItem('tv_tf',tf);
       const r=await fetch('/api/klines?symbol='+cur+'&interval='+tf+'&limit=1000');
@@ -554,11 +615,13 @@
 
     function renderHud(it){
       const hud=document.getElementById('chart-hud');
+      const hp=document.getElementById('hdr-pct');
       if(!hud)return;
       if(!it){hud.style.display='none';return;}
       hud.style.display='flex';
       const pct=Number(it.pct24h||0);
       const pCol=pct>=0?'#089981':'#f23645';
+      if(hp){hp.style.color=pCol;hp.textContent=(pct>=0?'+':'')+pct+'%';}
       const vsBtc=Number(it.vs_btc||0);
       const bCol=vsBtc>=0?'#089981':'#f23645';
       const fr=Number(it.funding||0);
@@ -566,18 +629,16 @@
       const natr=it.natr!==undefined?Number(it.natr).toFixed(2)+'%':'—';
       const vidx=Number(it.vol_idx_1m||0).toFixed(1)+'x';
 
-      hud.innerHTML=`
-        <div class="hud-row"><span class="hud-k">Объём 24ч:</span><span class="hud-v">${fmt(it.turnover24h||0)}</span></div>
+      hud.innerHTML=`<div class="hud-row"><span class="hud-k">Объём 24ч:</span><span class="hud-v">${fmt(it.turnover24h||0)}</span></div>
         <div class="hud-row"><span class="hud-k">24 часа:</span><span class="hud-v" style="color:${pCol}">${pct>=0?'+':''}${pct}%</span></div>
         <div class="hud-row"><span class="hud-k">К BTC 24ч:</span><span class="hud-v" style="color:${bCol}">${vsBtc>=0?'+':''}${vsBtc}%</span></div>
         <div class="hud-row"><span class="hud-k">NATR:</span><span class="hud-v">${natr}</span></div>
         <div class="hud-row"><span class="hud-k">VolIdx:</span><span class="hud-v">${vidx}</span></div>
         <div class="hud-row"><span class="hud-k">Фандинг:</span><span class="hud-v" style="color:${fCol}">${fr>=0?'+':''}${fr}%</span></div>
-        <div class="hud-row"><span class="hud-k">Открытый интерес:</span><span class="hud-v">${fmt(it.oi_usd||0)}</span></div>
-      `;
+        <div class="hud-row"><span class="hud-k">Открытый интерес:</span><span class="hud-v">${fmt(it.oi_usd||0)}</span></div>`;
     }
 
-       function drawD(){
+    function drawD(){
       wl.forEach(l=>cs.removePriceLine(l));wl=new Array();
       chartWalls=new Array();
       const it=items.find(x=>x.symbol===cur);
@@ -659,103 +720,7 @@
       });
     }
 
-      bids
-        .filter(b=>b.usd>=mf&&(b.bg||0)>=mbg&&(b.dist||0)<=md&&(b.life||0)>=ml)
-        .sort((a,b)=>b.usd-a.usd)
-        .slice(0,3)
-        .forEach(b=>{
-          chartWalls.push({side:'BID',price:b.price,usd:b.usd,bg:b.bg||0,life:b.life||0,big:b.usd>=mf*1.5||(b.life||0)>=180});
-        });
-
-           renderCanvas();
-
-      const bp=it.bid_pressure||50;
-      document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);
-      document.getElementById('pb').style.width=bp+'%';
-
-
-      const onWallClick=price=>{
-        if(navigator.clipboard&&navigator.clipboard.writeText){
-          navigator.clipboard.writeText(String(price)).catch(()=>{});
-        }
-              const list=getDrawList().filter(d=>d.type==='trend');
-      if(draft&&draft.type==='trend')list.push(draft);
-      list.forEach(tr=>{
-        const a=ptToXY(tr.p1),b=ptToXY(tr.p2);
-        if(!a||!b)return;
-        ctx.save();ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a.x,a.y);
-        const dx=b.x-a.x,dy=b.y-a.y;
-        if(Math.abs(dx)>1){const endX=dx>0?cv.width:0;ctx.lineTo(endX,a.y+dy*((endX-a.x)/dx));}
-        else{ctx.lineTo(b.x,b.y);}
-        ctx.stroke();
-        Array.of(a,b).forEach(p=>{ctx.fillStyle='#14141D';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();ctx.stroke();});
-        ctx.restore();
-      });
-
-      if(rulerBox){
-        const a=ptToXY(rulerBox.p1),b=ptToXY(rulerBox.p2);
-        if(a&&b){
-          const diff=rulerBox.p2.price-rulerBox.p1.price,pct=(diff/rulerBox.p1.price)*100;
-          const bars=Math.abs(rulerBox.p2.idx-rulerBox.p1.idx),dt=rulerBox.p2.time-rulerBox.p1.time,up=diff>=0;
-          const col=up?'#2962ff':'#f23645',bg=up?'rgba(41,98,255,0.18)':'rgba(242,54,69,0.18)';
-          ctx.save();
-          const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);
-          ctx.fillStyle=bg;ctx.fillRect(x,y,w,h);ctx.strokeStyle=col;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
-          ctx.beginPath();ctx.moveTo(x+w/2,a.y);ctx.lineTo(x+w/2,b.y);ctx.moveTo(a.x,y+h/2);ctx.lineTo(b.x,y+h/2);ctx.stroke();
-          const sign=up?'+':'',pDec=rulerBox.p1.price<1?5:rulerBox.p1.price<100?3:2;
-          const line1=`${sign}${diff.toFixed(pDec)} (${sign}${pct.toFixed(2)}%)`,line2=`${bars} баров · ${fmtDur(dt)}`;
-          ctx.font='bold 11px sans-serif';
-          const tw=Math.max(ctx.measureText(line1).width,ctx.measureText(line2).width)+18,th=38;
-          const bx=Math.max(6,Math.min(cv.width-tw-6,x+w/2-tw/2)),by=up?Math.max(6,y-th-6):Math.min(cv.height-th-6,y+h+6);
-          ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(bx,by,tw,th,4);ctx.fill();
-          ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(line1,bx+tw/2,by+15);ctx.font='10px sans-serif';ctx.fillText(line2,bx+tw/2,by+30);
-          ctx.restore();
-        }
-      }
-    }
-
-    const fmt=v=>v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+v;
-
-        let actionTxt='';
-        if(sameIdx>=0){
-          actionTxt='Уровень снят · Цена: '+price;
-        }else{
-          list.push({type:'hline',price,fromBook:true});
-          actionTxt='Скопировано и отмечено: '+price;
-        }
-        saveDraws();
-        syncUserLines();
-        const al=document.getElementById('alrt');
-        if(al){
-          al.textContent=actionTxt;
-          clearTimeout(al._t);
-          al._t=setTimeout(()=>{al.textContent='Алерт <= 0.2%';},2500);
-        }
-      };
-
-      const dl=document.getElementById('dl');dl.innerHTML='';
-      asks.slice().sort((a,b)=>b.price-a.price).forEach(a=>{
-        const d=document.createElement('div');
-        d.className='drow ask';
-        d.title='Клик: скопировать цену и поставить/снять уровень';
-        const bgStr=a.bg?' · ×'+a.bg:'';
-        d.textContent=a.price+' | '+fmt(a.usd)+' ('+a.dist+'%)'+bgStr+' · '+fmtL(a.life||0);
-        d.onclick=()=>onWallClick(a.price);
-        dl.appendChild(d);
-      });
-      const m=document.createElement('div');m.className='mid';m.textContent=it.price+' | FR:'+it.funding+'%';dl.appendChild(m);
-      bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>{
-        const d=document.createElement('div');
-        d.className='drow bid';
-        d.title='Клик: скопировать цену и поставить/снять уровень';
-        const bgStr=b.bg?' · ×'+b.bg:'';
-        d.textContent=b.price+' | '+fmt(b.usd)+' ('+b.dist+'%)'+bgStr+' · '+fmtL(b.life||0);
-        d.onclick=()=>onWallClick(b.price);
-        dl.appendChild(d);
-      });
-    }
-
-       function passF(x){
+    function passF(x){
       const mw=Number(document.getElementById('minW').value)||0;
       const mbg=Number(document.getElementById('minBg').value)||0;
       const md=Number(document.getElementById('maxD').value)||999;
@@ -774,36 +739,44 @@
     function drawM(){const hv=document.getElementById('hm');if(!mo){hv.style.display='none';return}hv.style.display='flex';hv.innerHTML='';const srtI=items.filter(passF).sort((a,b)=>(b.wall_usd||0)-(a.wall_usd||0)),mx=Math.max(...srtI.map(x=>x.wall_usd||1),1);srtI.forEach(x=>{const r=Math.sqrt((x.wall_usd||0)/mx),t=document.createElement('div');t.className='tile';t.style.width=Math.round(115+r*145)+'px';t.style.height=Math.round(62+r*52)+'px';const isB=x.wall_side==='BID',hot=(x.wall_dist||99)<=0.2;t.style.background=isB?(hot?'#00897b':'#134e47'):(hot?'#c62828':'#5c1f28');const topD=document.createElement('div');topD.style.fontWeight='700';topD.textContent=x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd||0)+' (×'+(x.wall_bg||1)+')';const subD=document.createElement('div');subD.style.fontSize='10px';subD.textContent='Разъед: '+(x.eat_min||0)+'м | Дист: '+x.wall_dist+'% | '+fmtL(x.wall_life||0);t.append(topD,subD);t.onclick=()=>{cur=x.symbol;mo=false;document.getElementById('bm').classList.remove('active');hv.style.display='none';ren();loadC(true)};hv.appendChild(t)})}
     window.togMap=()=>{mo=!mo;document.getElementById('bm').classList.toggle('active',mo);drawM()};
     function getL(){return items.filter(passF).sort((a,b)=>{const A=a[sk]||0,B=b[sk]||0;return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A)})}
+
     function ren(){
       const l=getL();checkAlerts(l);
-      document.getElementById('st').textContent='Найдено: '+l.length+' из '+items.length;
-      const tb=document.getElementById('tb');tb.innerHTML='';
+      const uniqCoins=new Set(l.map(x=>x.symbol)).size;
+      const strongCnt=l.filter(x=>(x.wall_bg||0)>=50).length;
+      document.getElementById('st').innerHTML=`${l.length} зон на ${uniqCoins} монетах · <span style="color:#5b8def;font-weight:600">сильных: ${strongCnt}</span>`;
+      const box=document.getElementById('wall-cards');box.innerHTML='';
       l.forEach(x=>{
-        const tr=document.createElement('tr');
-        if(x.symbol===cur)tr.className='sel';
-        if((x.wall_dist||99)<=0.2)tr.classList.add('hot');
+        const card=document.createElement('div');
+        card.className='wcard'+(x.symbol===cur?' sel':'')+((x.wall_dist||99)<=0.2?' hot':'');
+        const isBid=x.wall_side==='BID';
         const bgVal=Number(x.wall_bg||1);
-        Array.of(
-          x.symbol.replace('USDT',''),
-          x.pct24h+'%',
-          (x.vol_idx_1m||0).toFixed(1)+'x',
-          x.wall_side+' '+fmt(x.wall_usd),
-          '×'+bgVal,
-          (x.eat_min||0)+'м',
-          x.wall_dist+'%',
-          fmtL(x.wall_life||0)
-        ).forEach((v,idx)=>{
-          const td=document.createElement('td');
-          td.textContent=v;
-          if(idx===4){
-            if(bgVal>=200)td.className='bg-mega';
-            else if(bgVal>=50)td.className='bg-high';
-            else if(bgVal>=10)td.className='bg-mid';
-          }
-          tr.appendChild(td);
-        });
-        tr.onclick=()=>{cur=x.symbol;ren();loadC(true);poll();};
-        tb.appendChild(tr);
+        const barsOn=bgVal>=100?4:bgVal>=40?3:bgVal>=15?2:1;
+        const barDiv=document.createElement('div');
+        barDiv.className='wbar '+(isBid?'bid':'ask');
+        for(let n=1;n<=4;n++){const s=document.createElement('span');if(n<=barsOn)s.className='on';barDiv.appendChild(s);}
+        const coin=x.symbol.replace(':BY','').replace('USDT','');
+        card.innerHTML=`
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${isBid?'#089981':'#f23645'}"></span>
+              <span style="font-weight:700;font-size:12px;color:#fff">${coin}</span>
+              <span style="font-size:10px;color:#848e9c">Bybit</span>
+            </div>
+            <div style="font-size:11px;color:#d1d4dc;font-variant-numeric:tabular-nums">
+              <strong style="color:#fff">${fmt(x.wall_usd)}</strong> <span style="color:#848e9c">·</span> <span style="color:${bgVal>=50?'#ff9800':'#d1d4dc'}">×${bgVal} фона</span> <span style="color:#848e9c">·</span> ${x.wall_dist}%
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11px;font-variant-numeric:tabular-nums">
+            <div class="card-top-r" style="display:flex;align-items:center;gap:6px">
+              <span style="font-weight:700;color:#fff">${fmtL(x.wall_life||0)}</span>
+            </div>
+            <div style="color:#848e9c;font-size:10px">${(x.eat_min||0)} мин</div>
+          </div>
+        `;
+        card.querySelector('.card-top-r').prepend(barDiv);
+        card.onclick=()=>{cur=x.symbol;ren();loadC(true);poll();};
+        box.appendChild(card);
       });
     }
 
@@ -817,13 +790,7 @@
     }
 
     function syncTfUI(){
-      const quick=Array.of('15s','1','5','15','60');
       document.querySelectorAll('.tf-btn').forEach(b=>b.classList.toggle('active',b.dataset.tf===tf));
-      const sel=document.getElementById('tfSel');
-      if(sel){
-        if(quick.includes(tf)){sel.value='';sel.classList.remove('active');}
-        else{sel.value=tf;sel.classList.add('active');}
-      }
     }
 
     window.setTf=t=>{
@@ -879,6 +846,7 @@
       sorted.forEach(x=>{
         const row=document.createElement('div');
         row.className='sym-item'+(x.symbol===cur?' active':'');
+        row.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #1C202C';
         const pct=Number(x.pct24h||0);
         const col=pct>=0?'#089981':'#f23645';
         row.innerHTML=`<span>${x.symbol}</span><span style="color:${col};font-size:11px">${pct>=0?'+':''}${pct}%</span>`;
@@ -940,7 +908,6 @@
     poll();
     setInterval(poll,1600);
     setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
-
   </script>
 </body>
 </html>
