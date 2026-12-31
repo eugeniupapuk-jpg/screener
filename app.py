@@ -174,6 +174,99 @@ async def bybit_worker(chunks: List[str], wid: int):
         except Exception as e:
             print(f"[Bybit {wid}] Reconnecting: {e}")
             await asyncio.sleep(3)
+def analyze_symbol(key: str, btc_pct: float = 0.0):
+    st = market_state.get(key)
+    book = orderbooks.get(key)
+    if not st or not book:
+        return
+    price = st.get("price", 0.0)
+    if price <= 0:
+        return
+
+    now = time.time()
+    timers = wall_timers.setdefault(key, {"b": {}, "a": {}})
+
+    raw_bids = sorted(book["b"].items(), key=lambda x: x[0], reverse=True)
+    raw_asks = sorted(book["a"].items(), key=lambda x: x[0])
+
+    bids_all = []
+    for p, q in raw_bids:
+        dist = round(((price - p) / price) * 100, 2)
+        if dist > 5.0:
+            break
+        bids_all.append((p, q, p * q, max(0.0, dist)))
+
+    asks_all = []
+    for p, q in raw_asks:
+        dist = round(((p - price) / price) * 100, 2)
+        if dist > 5.0:
+            break
+        asks_all.append((p, q, p * q, max(0.0, dist)))
+
+    all_usds = sorted([x[2] for x in bids_all] + [x[2] for x in asks_all])
+    bg_vol = all_usds[len(all_usds) // 2] if all_usds else 1.0
+    if bg_vol <= 0:
+        bg_vol = 1.0
+
+    active_b = set()
+    bids_top = []
+    for p, q, usd, dist in bids_all:
+        if usd >= 25_000:
+            p_str = str(p)
+            active_b.add(p_str)
+            t0 = timers["b"].setdefault(p_str, now)
+            life = int(now - t0)
+            bg = round(usd / bg_vol, 1)
+            bids_top.append({"price": p, "usd": round(usd), "dist": dist, "life": life, "bg": bg})
+    for old_p in [k for k in timers["b"].keys() if k not in active_b]:
+        timers["b"].pop(old_p, None)
+
+    active_a = set()
+    asks_top = []
+    for p, q, usd, dist in asks_all:
+        if usd >= 25_000:
+            p_str = str(p)
+            active_a.add(p_str)
+            t0 = timers["a"].setdefault(p_str, now)
+            life = int(now - t0)
+            bg = round(usd / bg_vol, 1)
+            asks_top.append({"price": p, "usd": round(usd), "dist": dist, "life": life, "bg": bg})
+    for old_p in [k for k in timers["a"].keys() if k not in active_a]:
+        timers["a"].pop(old_p, None)
+
+    bids_top.sort(key=lambda x: x["usd"], reverse=True)
+    asks_top.sort(key=lambda x: x["usd"], reverse=True)
+
+    tot_b = sum(x[2] for x in bids_all[:40])
+    tot_a = sum(x[2] for x in asks_all[:40])
+    bid_pressure = round((tot_b / (tot_b + tot_a)) * 100) if (tot_b + tot_a) > 0 else 50
+
+    best_b = bids_top[0] if bids_top else None
+    best_a = asks_top[0] if asks_top else None
+    if best_b and (not best_a or best_b["usd"] >= best_a["usd"]):
+        wall_side, wall = "BID", best_b
+    elif best_a:
+        wall_side, wall = "ASK", best_a
+    else:
+        wall_side, wall = "BID", {"price": price, "usd": 0, "dist": 99.0, "life": 0, "bg": 0}
+
+    dq = kline_history.get(key)
+    avg_1m = (sum(x["turnover"] for x in dq) / len(dq)) if dq else 0.0
+    eat_min = round(wall["usd"] / avg_1m, 1) if avg_1m > 0 and wall["usd"] > 0 else 0.0
+
+    metrics = calc_metrics(key, price)
+    st.update(metrics)
+    st["vs_btc"] = round(st.get("pct24h", 0.0) - btc_pct, 2)
+    st["bid_pressure"] = bid_pressure
+    st["bids_top"] = bids_top[:25]
+    st["asks_top"] = asks_top[:25]
+    st["wall_side"] = wall_side
+    st["wall_price"] = wall["price"]
+    st["wall_usd"] = wall["usd"]
+    st["wall_dist"] = wall["dist"]
+    st["wall_life"] = wall["life"]
+    st["wall_bg"] = wall["bg"]
+    st["eat_min"] = eat_min
 
 async def analyzer_loop():
     while True:
