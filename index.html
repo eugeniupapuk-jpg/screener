@@ -128,7 +128,7 @@
   <div class="top">
     <div class="logo">BYBIT <span>SCREENER</span></div>
     <button class="btn active" id="m1" onclick="setM('all',this)">Все</button>
-    <button class="btn" id="m2" onclick="setM('inplay',this)">В игре</button>
+        <button class="btn" id="m2" onclick="setM('inplay',this)" title="Оборот >= $20M + (24ч >= 2.5%, NATR >= 1.5%, к BTC >= 2% или всплеск объёма)">В игре</button>
     <button class="btn" id="m3" onclick="setM('spike',this)">Объём</button>
     <button class="btn" id="m4" onclick="setM('old',this)">Стоят &gt;30м</button>
     <button class="btn" id="bm" onclick="togMap()">Карта</button>
@@ -780,7 +780,7 @@
       });
     }
 
-    function passF(x){
+          function passF(x){
       const mw=Number(document.getElementById('minW').value)||0;
       const mbg=Number(document.getElementById('minBg').value)||0;
       const md=Number(document.getElementById('maxD').value)||999;
@@ -789,11 +789,17 @@
       const q=document.getElementById('q').value.trim().toUpperCase();
       if((x.wall_usd||0)<mw||(x.wall_bg||0)<mbg||(x.wall_dist||999)>md||(x.eat_min||0)<me||(x.wall_life||0)<ml)return false;
       if(q&&!x.symbol.includes(q))return false;
-      if(fm==='inplay')return x.turnover24h>=15e6&&Math.abs(x.pct24h)>=1.2;
-      if(fm==='spike')return x.vol_idx_1m>=1.5||x.vol_idx_5m>=1.3;
+      if(fm==='inplay'){
+        const liquid=(x.turnover24h||0)>=20e6;
+        const active=Math.abs(x.pct24h||0)>=2.5||Number(x.natr||0)>=1.5||Math.abs(x.vs_btc||0)>=2.0||(x.vol_idx_1m||0)>=1.4||(x.vol_idx_5m||0)>=1.3;
+        return liquid&&active;
+      }
+      if(fm==='spike')return (x.vol_idx_1m||0)>=1.5||(x.vol_idx_5m||0)>=1.3;
       if(fm==='old')return (x.wall_life||0)>=1800;
       return true;
     }
+
+
 
     function checkAlerts(list){list.forEach(x=>{if((x.wall_dist||99)<=0.2){const k=x.symbol+'_'+x.wall_side+'_'+x.wall_price;if(!seen.has(k)){seen.add(k);document.getElementById('alrt').textContent='Сигнал: '+x.symbol.replace('USDT','')+' '+x.wall_side+' '+fmt(x.wall_usd)+' ('+x.wall_dist+'%)';beep(x.wall_side==='BID')}}})}
         function drawM(){
