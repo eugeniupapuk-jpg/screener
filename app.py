@@ -346,7 +346,7 @@ async def analyzer_loop():
             await asyncio.sleep(0.15)
         await asyncio.sleep(0.8)
 
-@app.on_event("startup")
+
 async def preload_market_history(symbols: List[str]):
     sem = asyncio.Semaphore(12)
     async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
