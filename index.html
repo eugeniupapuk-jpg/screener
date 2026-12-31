@@ -932,10 +932,9 @@
       loadC(true);
       poll();
       setInterval(poll,1600);
-      setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
-    };
-    if (window.LightweightCharts) window.initApp();
- 
+         setInterval(poll,1600);
+    setInterval(()=>{loadC(false);if(splitMode)loadLead(false);},2000);
+    }
   </script>
 </body>
 </html>
