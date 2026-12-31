@@ -359,7 +359,9 @@ async def preload_market_history(symbols: List[str]):
                         f"{BYBIT_REST}/v5/market/kline",
                         params={"category": "linear", "symbol": sym, "interval": "1", "limit": 60},
                     )
-                    for c in reversed(rk.json().get("result", {}).get("list", [])):
+                    k_list = rk.json().get("result", {}).get("list", [])
+                    last_px = float(k_list[0][4]) if k_list else 1.0
+                    for c in reversed(k_list):
                         update_1m_candle(
                             key,
                             int(c[0]),
@@ -380,14 +382,13 @@ async def preload_market_history(symbols: List[str]):
                         for item in reversed(oi_list):
                             ts_min = int(item["timestamp"]) // 60000
                             oi_val = float(item["openInterest"])
-                            # Если цена уже известна, переводим контракты в USD, иначе берем как базу пропорции
-                            px = market_state.get(key, {}).get("price", 1.0) or 1.0
-                            oi_dq.append({"min": ts_min, "oi": oi_val * px})
+                            oi_dq.append({"min": ts_min, "oi": oi_val * last_px})
                 except Exception:
                     pass
 
         await asyncio.gather(*(fetch_coin_hist(s) for s in symbols[:150]))
         print("[Preload] Market history loaded for top 150 coins")
+
 
 @app.on_event("startup")
 async def startup_event():
