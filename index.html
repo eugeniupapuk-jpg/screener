@@ -489,24 +489,44 @@
           ctx.lineTo(plotW,Math.round(w.y)+0.5);
           ctx.stroke();
 
-          const bgTag=w.bg?' (×'+w.bg+')':'';
-          const txt=w.side+' '+fmt(w.usd)+bgTag+' · '+fmtL(w.life);
+                    const bgTag=w.bg?' (×'+w.bg+')':'';
+          const eatTag=(w.eaten||0)>=5?' · -'+w.eaten+'%':'';
+          const txt=w.side+' '+fmt(w.usd)+bgTag+' · '+fmtL(w.life)+eatTag;
           ctx.font='bold 11px sans-serif';
           const tw=ctx.measureText(txt).width+12;
           const th=18;
           const bx=plotW-tw-4;
           const by=Math.round(w.y-th/2);
-          ctx.fillStyle=col;
+
+          // Рисуем основу плашки со скруглением и обрезаем по контуру для прогресс-бара
           ctx.beginPath();
           ctx.roundRect(bx,by,tw,th,3);
-          ctx.fill();
-          ctx.fillStyle=w.side==='BID'&&w.big?'#000':'#fff';
+          ctx.save();
+          ctx.clip();
+
+          // Темный фон (показывает съеденную часть заявки)
+          ctx.fillStyle=w.side==='ASK'?'#4a151b':'#0d3b33';
+          ctx.fillRect(bx,by,tw,th);
+
+          // Яркая полоса остатка (сжимается при разъедании)
+          const remainRatio=Math.max(0.08, 1-((w.eaten||0)/100));
+          ctx.fillStyle=col;
+          ctx.fillRect(bx,by,tw*remainRatio,th);
+          ctx.restore();
+
+          // Тонкая рамка, чтобы контур оставался четким даже при сильном разъедании
+          ctx.strokeStyle=col;
+          ctx.lineWidth=1;
+          ctx.beginPath();
+          ctx.roundRect(bx,by,tw,th,3);
+          ctx.stroke();
+
+          ctx.fillStyle=w.side==='BID'&&w.big&&(w.eaten||0)<50?'#000':'#fff';
           ctx.textAlign='center';
           ctx.textBaseline='middle';
           ctx.fillText(txt,bx+tw/2,by+th/2+0.5);
           ctx.restore();
         });
-
       const list=getDrawList().filter(d=>d.type==='trend');
       if(draft&&draft.type==='trend')list.push(draft);
       list.forEach(tr=>{
@@ -642,12 +662,12 @@
     }
 
 
-    async function loadLead(resetScale=false){
+  async function loadLead(resetScale=false){
       if(!splitMode)return;
       const sel=document.getElementById('leadSel');
       if(sel)sel.value=leadCur;
       const r=await fetch('/api/klines?symbol='+leadCur+'&interval='+tf+'&limit=500');
-      const d=await r.json();
+      const d=await r.json();  
       const list=filterCleanCandles(d.candles||new Array());
       if(!list.length)return;
       if(resetScale||!leadCandles.length){
@@ -673,7 +693,7 @@
       }
     }
 
-    function renderHud(it){
+       function renderHud(it){
       const hud=document.getElementById('chart-hud');
       const hp=document.getElementById('hdr-pct');
       if(!hud)return;
@@ -688,6 +708,8 @@
       const fCol=fr>=0?'#089981':'#f23645';
       const natr=it.natr!==undefined?Number(it.natr).toFixed(2)+'%':'—';
       const vidx=Number(it.vol_idx_1m||0).toFixed(1)+'x';
+      const spf=Number(it.spoof_count||0);
+      const spfHtml=spf>0?`<div class="hud-row"><span class="hud-k">Спуфы (1м):</span><span class="hud-v" style="color:#ff9800;font-weight:700">⚠️ x${spf}</span></div>`:'';
 
       hud.innerHTML=`<div class="hud-row"><span class="hud-k">Объём 24ч:</span><span class="hud-v">${fmt(it.turnover24h||0)}</span></div>
         <div class="hud-row"><span class="hud-k">24 часа:</span><span class="hud-v" style="color:${pCol}">${pct>=0?'+':''}${pct}%</span></div>
@@ -695,7 +717,7 @@
         <div class="hud-row"><span class="hud-k">NATR:</span><span class="hud-v">${natr}</span></div>
         <div class="hud-row"><span class="hud-k">VolIdx:</span><span class="hud-v">${vidx}</span></div>
         <div class="hud-row"><span class="hud-k">Фандинг:</span><span class="hud-v" style="color:${fCol}">${fr>=0?'+':''}${fr}%</span></div>
-        <div class="hud-row"><span class="hud-k">Открытый интерес:</span><span class="hud-v">${fmt(it.oi_usd||0)}</span></div>`;
+        <div class="hud-row"><span class="hud-k">Открытый интерес:</span><span class="hud-v">${fmt(it.oi_usd||0)}</span></div>${spfHtml}`;
     }
 
     function drawD(){
@@ -717,7 +739,7 @@
         .sort((a,b)=>b.usd-a.usd)
         .slice(0,3)
         .forEach(a=>{
-          chartWalls.push({side:'ASK',price:a.price,usd:a.usd,bg:a.bg||0,life:a.life||0,big:a.usd>=mf*1.5||(a.life||0)>=180});
+          chartWalls.push({side:'ASK',price:a.price,usd:a.usd,max_usd:a.max_usd||a.usd,eaten:a.eaten_pct||0,bg:a.bg||0,life:a.life||0,big:a.usd>=mf*1.5||(a.life||0)>=180});
         });
 
       bids
@@ -725,8 +747,20 @@
         .sort((a,b)=>b.usd-a.usd)
         .slice(0,3)
         .forEach(b=>{
-          chartWalls.push({side:'BID',price:b.price,usd:b.usd,bg:b.bg||0,life:b.life||0,big:b.usd>=mf*1.5||(b.life||0)>=180});
+          chartWalls.push({side:'BID',price:b.price,usd:b.usd,max_usd:b.max_usd||b.usd,eaten:b.eaten_pct||0,bg:b.bg||0,life:b.life||0,big:b.usd>=mf*1.5||(b.life||0)>=180});
         });
+
+      // Добавляем недавние спуфы на график как пунктирные серые линии
+      (it.recent_spoofs||new Array()).forEach(s=>{
+        wl.push(cs.createPriceLine({
+          price:s.price,
+          color:'#787b86',
+          lineWidth:1,
+          lineStyle:LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible:false,
+          title:`SPOOF ${s.side} ${fmt(s.usd)}`
+        }));
+      });
 
       renderCanvas();
 
@@ -758,27 +792,43 @@
         }
       };
 
-      const dl=document.getElementById('dl');dl.innerHTML='';
-      asks.slice().sort((a,b)=>b.price-a.price).forEach(a=>{
+            const dl=document.getElementById('dl');dl.innerHTML='';
+      const renderBookRow=(row, type)=>{
         const d=document.createElement('div');
-        d.className='drow ask';
-        d.title='Клик: скопировать цену и поставить/снять уровень';
-        const bgStr=a.bg?' · ×'+a.bg:'';
-        d.textContent=a.price+' | '+fmt(a.usd)+' ('+a.dist+'%)'+bgStr+' · '+fmtL(a.life||0);
-        d.onclick=()=>onWallClick(a.price);
+        d.className='drow '+type;
+        d.style.position='relative';
+        d.style.overflow='hidden';
+        const eaten=row.eaten_pct||0;
+        const remain=Math.max(5, 100-eaten);
+        const barColor=type==='ask'?'rgba(242, 54, 69, 0.22)':'rgba(8, 153, 129, 0.22)';
+        d.style.background=`linear-gradient(90deg, ${barColor} ${remain}%, rgba(255,255,255,0.02) ${remain}%)`;
+        d.title=`Макс. объём: ${fmt(row.max_usd||row.usd)} | Съедено: ${eaten}% | Клик: копировать цену`;
+        const bgStr=row.bg?' · ×'+row.bg:'';
+        const eatStr=eaten>=5?` · -${eaten}%`:'';
+        d.textContent=`${row.price} | ${fmt(row.usd)} (${row.dist}%)${bgStr} · ${fmtL(row.life||0)}${eatStr}`;
+        d.onclick=()=>onWallClick(row.price);
         dl.appendChild(d);
-      });
+      };
+
+      asks.slice().sort((a,b)=>b.price-a.price).forEach(a=>renderBookRow(a,'ask'));
       const m=document.createElement('div');m.className='mid';m.textContent=it.price+' | FR:'+it.funding+'%';dl.appendChild(m);
-      bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>{
-        const d=document.createElement('div');
-        d.className='drow bid';
-        d.title='Клик: скопировать цену и поставить/снять уровень';
-        const bgStr=b.bg?' · ×'+b.bg:'';
-        d.textContent=b.price+' | '+fmt(b.usd)+' ('+b.dist+'%)'+bgStr+' · '+fmtL(b.life||0);
-        d.onclick=()=>onWallClick(b.price);
-        dl.appendChild(d);
-      });
+      bids.slice().sort((a,b)=>b.price-a.price).forEach(b=>renderBookRow(b,'bid'));
+
+      const spfList=it.recent_spoofs||new Array();
+      if(spfList.length){
+        const spHdr=document.createElement('div');
+        spHdr.style.cssText='font-size:10px;color:#ff9800;padding:6px 8px 2px;font-weight:700;border-top:1px solid #2a2e39;margin-top:4px;';
+        spHdr.textContent='⚠️ Снятые спуфы (последняя минута):';
+        dl.appendChild(spHdr);
+        spfList.slice().reverse().forEach(s=>{
+          const sd=document.createElement('div');
+          sd.style.cssText='font-size:11px;color:#9598a1;padding:2px 8px;display:flex;justify-content:space-between;';
+          sd.innerHTML=`<span>${s.side} @ ${s.price}</span><span style="color:#ff9800">${fmt(s.usd)}</span>`;
+          dl.appendChild(sd);
+        });
+      }
     }
+
 
           function passF(x){
       const mw=Number(document.getElementById('minW').value)||0;
@@ -836,7 +886,7 @@
 
     function getL(){return items.filter(passF).sort((a,b)=>{const A=a[sk]||0,B=b[sk]||0;return typeof A==='string'?(sa?A.localeCompare(B):B.localeCompare(A)):(sa?A-B:B-A)})}
 
-    function ren(){
+      function ren(){
       const l=getL();checkAlerts(l);
       const uniqCoins=new Set(l.map(x=>x.symbol)).size;
       const strongCnt=l.filter(x=>(x.wall_bg||0)>=50).length;
@@ -845,6 +895,8 @@
       l.forEach(x=>{
         const card=document.createElement('div');
         card.className='wcard'+(x.symbol===cur?' sel':'')+((x.wall_dist||99)<=0.2?' hot':'');
+        card.style.position='relative';
+        card.style.overflow='hidden';
         const isBid=x.wall_side==='BID';
         const bgVal=Number(x.wall_bg||1);
         const barsOn=bgVal>=100?4:bgVal>=40?3:bgVal>=15?2:1;
@@ -852,15 +904,25 @@
         barDiv.className='wbar '+(isBid?'bid':'ask');
         for(let n=1;n<=4;n++){const s=document.createElement('span');if(n<=barsOn)s.className='on';barDiv.appendChild(s);}
         const coin=x.symbol.replace(':BY','').replace('USDT','');
+
+        const spf=Number(x.spoof_count||0);
+        const spfBadge=spf>=2?`<span style="background:rgba(255,152,0,0.16);color:#ff9800;border:1px solid rgba(255,152,0,0.35);border-radius:3px;padding:0 4px;font-size:9px;font-weight:700" title="За 1 мин снято крупных заявок без исполнения: ${spf}">⚠️ SPOOF ×${spf}</span>`:'';
+
+        const eaten=Number(x.wall_eaten_pct||0);
+        const remain=Math.max(4, 100-eaten);
+        const eatText=eaten>=5?` <span style="color:#ff9800;font-weight:600">(-${eaten}%)</span>`:'';
+        const progressLine=eaten>=5?`<div style="position:absolute;left:0;bottom:0;height:2px;width:${remain}%;background:${isBid?'#089981':'#f23645'};opacity:0.85"></div>`:'';
+
         card.innerHTML=`
           <div style="display:flex;flex-direction:column;gap:3px">
-            <div style="display:flex;align-items:center;gap:6px">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${isBid?'#089981':'#f23645'}"></span>
               <span style="font-weight:700;font-size:12px;color:#fff">${coin}</span>
               <span style="font-size:10px;color:#848e9c">Bybit</span>
+              ${spfBadge}
             </div>
             <div style="font-size:11px;color:#d1d4dc;font-variant-numeric:tabular-nums">
-              <strong style="color:#fff">${fmt(x.wall_usd)}</strong> <span style="color:#848e9c">·</span> <span style="color:${bgVal>=50?'#ff9800':'#d1d4dc'}">×${bgVal} фона</span> <span style="color:#848e9c">·</span> ${x.wall_dist}%
+              <strong style="color:#fff">${fmt(x.wall_usd)}</strong>${eatText} <span style="color:#848e9c">·</span> <span style="color:${bgVal>=50?'#ff9800':'#d1d4dc'}">×${bgVal} фона</span> <span style="color:#848e9c">·</span> ${x.wall_dist}%
             </div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11px;font-variant-numeric:tabular-nums">
@@ -869,12 +931,14 @@
             </div>
             <div style="color:#848e9c;font-size:10px">${(x.eat_min||0)} мин</div>
           </div>
+          ${progressLine}
         `;
         card.querySelector('.card-top-r').prepend(barDiv);
         card.onclick=()=>{cur=x.symbol;ren();loadC(true);poll();};
         box.appendChild(card);
       });
     }
+
 
        async function poll(){
       if(pollBusy)return;
