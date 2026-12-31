@@ -320,7 +320,9 @@ def analyze_symbol(key: str, btc_pct: float = 0.0):
         idx_15 = max(0, len(oi_dq) - 15)
         oi_prev = oi_dq[idx_15]["oi"]
         if oi_prev > 0:
-            oi_15m_pct = round(((oi_now - oi_prev) / oi_prev) * 100, 2)
+                       raw_pct = ((oi_now - oi_prev) / oi_prev) * 100
+            if abs(raw_pct) <= 80.0:
+                oi_15m_pct = round(raw_pct, 2)
 
     if dq and len(dq) >= 10:
         cs = list(dq)
