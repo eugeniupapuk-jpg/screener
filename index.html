@@ -572,11 +572,12 @@
           chartWalls.push({side:'BID',price:b.price,usd:b.usd,bg:b.bg||0,life:b.life||0,big:b.usd>=mf*1.5||(b.life||0)>=180});
         });
 
-      renderCanvas();
+           renderCanvas();
 
       const bp=it.bid_pressure||50;
       document.getElementById('pt').textContent=bp+'/'+(100-bp).toFixed(0);
       document.getElementById('pb').style.width=bp+'%';
+
 
       const onWallClick=price=>{
         if(navigator.clipboard&&navigator.clipboard.writeText){
