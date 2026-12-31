@@ -135,6 +135,8 @@
     <button class="btn active" id="bclip" onclick="togClip()" title="Автоматически копировать тикер в буфер обмена при клике на монету (для CScalp / Tiger.Trade)">Буфер: ВКЛ</button>
 
     <button class="btn" id="bm" onclick="togMap()">Карта</button>
+        <button class="btn" id="bliq" onclick="togLiq()" title="Показать расчетные зоны ликвидаций (25x / 50x / 100x) как в Coinglass">🧲 Ликвидации</button>
+
     <button class="btn btn-snd" id="bsnd" onclick="togSnd()">Звук: ВЫКЛ</button>
     <div class="flt">
       <label>Мин$: <input id="minW" type="number" value="150000" style="width:64px"></label>
@@ -444,6 +446,59 @@
     });
 
     ch.timeScale().subscribeVisibleLogicalRangeChange(()=>requestAnimationFrame(renderCanvas));
+    let showLiq=false;
+    window.togLiq=()=>{
+      showLiq=!showLiq;
+      const b=document.getElementById('bliq');
+      if(b)b.classList.toggle('active',showLiq);
+      renderCanvas();
+    };
+
+    function calcLiqClusters(candles, oiUsd){
+      if(!candles || candles.length<20)return new Array();
+      const lastP=candles[candles.length-1].close;
+      if(!lastP || lastP<=0)return new Array();
+
+      const recent=candles.slice(-80);
+      const topVolBars=recent.slice().sort((a,b)=>(b.volume||0)-(a.volume||0)).slice(0,6);
+      const totalTopVol=topVolBars.reduce((s,c)=>s+(c.volume||0),0)||1;
+      const basePool=(oiUsd||10e6)*0.18;
+
+      const rawLevels=new Array();
+      const leverages=[{lev:100,w:0.25},{lev:50,w:0.45},{lev:25,w:0.30}];
+
+      topVolBars.forEach(bar=>{
+        const entryP=(bar.high+bar.low+bar.close)/3;
+        const barShare=(bar.volume||0)/totalTopVol;
+        leverages.forEach(lv=>{
+          const step=1/lv.lev;
+          const shortLiq=entryP*(1+step);
+          const longLiq=entryP*(1-step);
+          const estUsd=basePool*barShare*lv.w;
+          if(shortLiq>lastP*1.0015 && shortLiq<lastP*1.12){
+            rawLevels.push({price:shortLiq,side:'SHORT',lev:lv.lev,usd:estUsd});
+          }
+          if(longLiq<lastP*0.9985 && longLiq>lastP*0.88){
+            rawLevels.push({price:longLiq,side:'LONG',lev:lv.lev,usd:estUsd});
+          }
+        });
+      });
+
+      rawLevels.sort((a,b)=>a.price-b.price);
+      const clusters=new Array();
+      rawLevels.forEach(lv=>{
+        const prev=clusters[clusters.length-1];
+        if(prev && prev.side===lv.side && Math.abs(lv.price-prev.price)/prev.price<0.0025){
+          prev.price=(prev.price*prev.usd+lv.price*lv.usd)/(prev.usd+lv.usd);
+          prev.usd+=lv.usd;
+          prev.lev=Math.max(prev.lev,lv.lev);
+        }else{
+          clusters.push({...lv});
+        }
+      });
+
+      return clusters.sort((a,b)=>b.usd-a.usd).slice(0,8);
+    }
 
     function renderCanvas(){
       ctx.clearRect(0,0,cv.width,cv.height);
@@ -479,6 +534,36 @@
             ctx.restore();
           });
         }
+      }
+      if(showLiq && candlesData.length){
+        const curItem=items.find(x=>x.symbol===cur);
+        const liqs=calcLiqClusters(candlesData, curItem?curItem.oi_usd:0);
+        const maxLiqUsd=Math.max(...liqs.map(x=>x.usd),1);
+        liqs.forEach(lq=>{
+          const y=cs.priceToCoordinate(lq.price);
+          if(y===null||y<8||y>cv.height-8)return;
+          const intensity=Math.max(0.25, Math.min(1.0, lq.usd/maxLiqUsd));
+          const barH=Math.round(4+intensity*6);
+          ctx.save();
+          ctx.fillStyle=intensity>0.7?`rgba(255, 214, 0, ${0.22+intensity*0.25})`:`rgba(255, 145, 0, ${0.15+intensity*0.2})`;
+          ctx.fillRect(0, Math.round(y-barH/2), plotW, barH);
+
+          ctx.strokeStyle=intensity>0.7?'rgba(255, 234, 0, 0.75)':'rgba(255, 152, 0, 0.55)';
+          ctx.lineWidth=1;
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(y)+0.5);
+          ctx.lineTo(plotW, Math.round(y)+0.5);
+          ctx.stroke();
+
+          const pDec=lq.price<0.01?6:lq.price<1?4:lq.price<100?3:2;
+          const lbl=`LIQ ${lq.lev}x (${lq.side==='SHORT'?'Шорты':'Лонги'}) ~${fmt(lq.usd)} @ ${lq.price.toFixed(pDec)}`;
+          ctx.font='600 10px sans-serif';
+          ctx.fillStyle=intensity>0.7?'#ffea00':'#ffb74d';
+          ctx.textAlign='left';
+          ctx.textBaseline='bottom';
+          ctx.fillText(lbl, 8, Math.round(y)-2);
+          ctx.restore();
+        });
       }
 
       const usedY=new Array();
