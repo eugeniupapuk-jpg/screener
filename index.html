@@ -454,13 +454,14 @@
       renderCanvas();
     };
 
-    function calcLiqClusters(candles, oiUsd){
+     function calcLiqClusters(candles, oiUsd){
       if(!candles || candles.length<20)return new Array();
       const lastP=candles[candles.length-1].close;
       if(!lastP || lastP<=0)return new Array();
 
       const recent=candles.slice(-80);
-      const topVolBars=recent.slice().sort((a,b)=>(b.volume||0)-(a.volume||0)).slice(0,6);
+      const indexed=recent.map((c,idx)=>({...c, _idx:idx}));
+      const topVolBars=indexed.slice().sort((a,b)=>(b.volume||0)-(a.volume||0)).slice(0,8);
       const totalTopVol=topVolBars.reduce((s,c)=>s+(c.volume||0),0)||1;
       const basePool=(oiUsd||10e6)*0.18;
 
@@ -470,15 +471,20 @@
       topVolBars.forEach(bar=>{
         const entryP=(bar.high+bar.low+bar.close)/3;
         const barShare=(bar.volume||0)/totalTopVol;
+        const afterBars=indexed.slice(bar._idx+1);
+        const maxHighAfter=afterBars.length?Math.max(...afterBars.map(b=>b.high)):lastP;
+        const minLowAfter=afterBars.length?Math.min(...afterBars.map(b=>b.low)):lastP;
+
         leverages.forEach(lv=>{
           const step=1/lv.lev;
           const shortLiq=entryP*(1+step);
           const longLiq=entryP*(1-step);
           const estUsd=basePool*barShare*lv.w;
-          if(shortLiq>lastP*1.0015 && shortLiq<lastP*1.12){
+
+          if(shortLiq>lastP*1.0015 && shortLiq<lastP*1.12 && maxHighAfter<shortLiq){
             rawLevels.push({price:shortLiq,side:'SHORT',lev:lv.lev,usd:estUsd});
           }
-          if(longLiq<lastP*0.9985 && longLiq>lastP*0.88){
+          if(longLiq<lastP*0.9985 && longLiq>lastP*0.88 && minLowAfter>longLiq){
             rawLevels.push({price:longLiq,side:'LONG',lev:lv.lev,usd:estUsd});
           }
         });
@@ -499,6 +505,7 @@
 
       return clusters.sort((a,b)=>b.usd-a.usd).slice(0,8);
     }
+
 
     function renderCanvas(){
       ctx.clearRect(0,0,cv.width,cv.height);
